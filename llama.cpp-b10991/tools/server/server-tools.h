@@ -45,7 +45,8 @@ struct server_tools {
 
     void setup(const std::vector<std::string> & enabled_tools,
                server_mcp & mcp_mgr,
-               const std::string & tools_runtime);
+               const std::string & tools_runtime,
+               bool win_tools = false);
 
     server_http_context::handler_t handle_get;
     server_http_context::handler_t handle_post;

@@ -1,11 +1,13 @@
+import { t } from '$lib/i18n';
+
 /** Sentinel tab id for the bare `#/` new-chat screen */
 export const NEW_CHAT_TAB_ID = 'new-chat';
 
 /** Label shown for the new-chat sentinel tab. */
-export const NEW_CHAT_LABEL = 'New chat';
+export const NEW_CHAT_LABEL = t('New chat');
 
 /** Fallback label for conversations without an auto-generated title. */
-export const UNNAMED_CHAT_LABEL = 'Chat';
+export const UNNAMED_CHAT_LABEL = t('Chat');
 
 /**
  * Tab bar max width so it stays clear of the sidebar strip. The expanded strip

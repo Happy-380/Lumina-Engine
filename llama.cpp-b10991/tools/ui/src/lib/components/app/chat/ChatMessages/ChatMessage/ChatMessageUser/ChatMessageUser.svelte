@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import {
 		ChatMessageActionIcons,
 		ChatMessageEditForm,
@@ -61,7 +62,7 @@
 </script>
 
 <div
-	aria-label="User message with actions"
+	aria-label={t('User message with actions')}
 	class="chat-message-user group flex flex-col items-end gap-3 md:gap-2 {className}"
 	role="group"
 >

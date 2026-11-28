@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	// Block for `exec_shell_command`. Unlike the other tools, this
 	// renderer uses CollapsibleTerminalBlock (terminal-style frame)
 	// and treats "live" output chunks as active even after the call
@@ -204,9 +205,7 @@
 	{#snippet children(_meta, ctx)}
 		{#if ctx.isPending}
 			<div class="flex items-start gap-2 text-xs text-muted-foreground/70">
-				<Loader2 class="h-3 w-3 animate-spin" />
-				Running...
-			</div>
+				<Loader2 class="h-3 w-3 animate-spin" />{t('Running...')}</div>
 		{:else if execShellError}
 			<div class="flex items-start gap-2 text-xs text-red-600 italic dark:text-red-400">
 				<XCircle class="mt-0.5 h-3 w-3 shrink-0" />

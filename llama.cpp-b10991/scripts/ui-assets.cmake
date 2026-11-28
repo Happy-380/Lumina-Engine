@@ -121,9 +121,11 @@ function(ui_validate_assets files in_dir)
     if(NOT found_bundle_css)
         list(APPEND missing "bundle[hash].css")
     endif()
-    if(NOT found_workbox_js)
-        list(APPEND missing "workbox[hash].js")
-    endif()
+    # Lumina: 我们的 WebUI 由本地 server 提供，SW 已在 pwa.constants.ts 里设为
+    # selfDestroying（不发 workbox 运行时），因此不再要求 workbox[hash].js。
+    # if(NOT found_workbox_js)
+    #     list(APPEND missing "workbox[hash].js")
+    # endif()
 
     if(missing)
         set(listing "")

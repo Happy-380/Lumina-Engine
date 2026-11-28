@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { RotateCcw } from '@lucide/svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import { Button } from '$lib/components/ui/button';
@@ -29,34 +30,29 @@
 	}
 </script>
 
-<div class="sticky bottom-0 mx-auto mt-4 flex w-full justify-between pb-4 md:pb-0">
+<div class="z-10 flex w-full shrink-0 justify-between border-t border-border/40 bg-background/95 px-4 pt-3 pb-3 backdrop-blur">
 	<div class="flex gap-2">
 		<Button onclick={handleResetClick} variant="outline">
-			<RotateCcw class="h-3 w-3" />
-
-			Reset to default
-		</Button>
+			<RotateCcw class="h-3 w-3" />{t('Reset to default')}</Button>
 	</div>
 
-	<Button onclick={handleSave}>Save settings</Button>
+	<Button onclick={handleSave}>{t('Save settings')}</Button>
 </div>
 
 <AlertDialog.Root bind:open={showResetDialog}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>Reset Settings to Default</AlertDialog.Title>
+			<AlertDialog.Title>{t('Reset Settings to Default')}</AlertDialog.Title>
 
 			<AlertDialog.Description>
-				Are you sure you want to reset all settings to their default values? This will reset all
-				parameters to the values provided by the server's /props endpoint and remove all your custom
-				configurations.
+				{t('确定要恢复所有设置为默认值吗？这会按服务端 /props 返回的值重置全部参数，并清除你的自定义配置。')}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Cancel>{t('Cancel')}</AlertDialog.Cancel>
 
-			<AlertDialog.Action onclick={handleConfirmReset}>Reset to Default</AlertDialog.Action>
+			<AlertDialog.Action onclick={handleConfirmReset}>{t('Reset to Default')}</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

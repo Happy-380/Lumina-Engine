@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { parseGrepSearchMeta } from './parsers/grep-search';
 	import ToolCallBlock from './ToolCallBlock.svelte';
 	import { XCircle } from '@lucide/svelte';
@@ -22,7 +23,7 @@
 <ToolCallBlock {isStreaming} meta={grepMeta} {onToggle} {open} {section}>
 	{#snippet titleSnippet()}
 		{#if grepMeta}
-			<span class="text-muted-foreground">Search for&nbsp;</span>
+			<span class="text-muted-foreground">搜索&nbsp;</span>
 
 			<span class="font-mono">{grepMeta.pattern}</span>
 
@@ -34,9 +35,7 @@
 
 	{#snippet children(meta, ctx)}
 		{#if ctx.isPending}
-			<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">
-				Searching...
-			</div>
+			<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">{t('Searching...')}</div>
 		{:else if meta?.errorMessage}
 			<div
 				class="flex items-start gap-2 rounded bg-red-500/10 p-2 text-xs text-red-600 italic dark:text-red-400"
@@ -62,18 +61,16 @@
 				{/each}
 			</div>
 
-			<div class="mt-1.5 text-xs text-muted-foreground/70 italic">
-				Total matches: <span class="font-mono">{meta.totalMatches ?? meta.matches.length}</span>
+			<div class="mt-1.5 text-xs text-muted-foreground/70 italic">{t('Total matches:')}<span class="font-mono">{meta.totalMatches ?? meta.matches.length}</span>
 
 				{#if meta.showLineNumbers}
 					&nbsp;<span class="italic">(with line numbers)</span>
 				{/if}
 			</div>
 		{:else}
-			<div class="text-xs text-muted-foreground/70 italic">No matches</div>
+			<div class="text-xs text-muted-foreground/70 italic">{t('No matches')}</div>
 
-			<div class="mt-1.5 text-xs text-muted-foreground/70 italic">
-				Total matches: <span class="font-mono">{meta?.totalMatches ?? 0}</span>
+			<div class="mt-1.5 text-xs text-muted-foreground/70 italic">{t('Total matches:')}<span class="font-mono">{meta?.totalMatches ?? 0}</span>
 			</div>
 		{/if}
 	{/snippet}

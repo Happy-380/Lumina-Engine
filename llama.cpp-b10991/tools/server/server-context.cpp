@@ -16,6 +16,7 @@
 #include "speculative.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
+#include "mcp-win.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -4633,6 +4634,14 @@ static json get_res_props(const server_context_meta & meta, const common_params 
         { "build_info",                  meta.build_info },
         { "is_sleeping",                 is_sleeping },
         { "cors_proxy_enabled",          params.ui_mcp_proxy },
+        { "win_tools",                   json {
+            {"enabled",   params.win_tools},
+            {"endpoint",  params.win_tools ? "/mcp" : ""},
+            {"input",     params.win_tools_allow_input},
+            {"dangerous", params.win_tools_allow_dangerous},
+            {"dry_run",   params.win_tools_dry_run},
+            {"tools",     params.win_tools ? json(mcp_win::tool_names()) : json::array()},
+        } },
     };
     if (params.use_jinja) {
         if (!tmpl_tools.empty()) {

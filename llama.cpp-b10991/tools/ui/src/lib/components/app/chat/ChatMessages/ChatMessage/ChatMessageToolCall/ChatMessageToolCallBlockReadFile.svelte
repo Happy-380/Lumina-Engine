@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { parseReadFileMeta } from './parsers/read-file';
 	import ToolCallBlock from './ToolCallBlock.svelte';
 	import { SyntaxHighlightedCode } from '$lib/components/app';
@@ -19,7 +20,7 @@
 
 <ToolCallBlock {isStreaming} meta={readFileMeta} {onToggle} {open} {section}>
 	{#snippet titleSnippet()}
-		<span class="text-muted-foreground">Read file </span>
+		<span class="text-muted-foreground">{t('Read file')}</span>
 
 		<span class="font-mono">{readFileMeta?.fileName}</span>
 
@@ -38,9 +39,7 @@
 				maxHeight={MAX_HEIGHT_CODE_BLOCK}
 			/>
 		{:else}
-			<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">
-				Waiting for file content...
-			</div>
+			<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">{t('Waiting for file content...')}</div>
 		{/if}
 	{/snippet}
 </ToolCallBlock>

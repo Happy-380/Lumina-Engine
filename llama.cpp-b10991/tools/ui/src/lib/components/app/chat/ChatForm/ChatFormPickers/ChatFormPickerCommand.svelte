@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { FolderOpen, Sparkles } from '@lucide/svelte';
 	import {
 		ChatFormPickerList,
@@ -106,7 +107,7 @@
 	class={className}
 	{onClose}
 	onKeydown={handleKeydown}
-	srLabel="Open command picker"
+	srLabel={t('打开命令选择')}
 >
 	<ChatFormPickerList
 		emptyMessage="No matching command"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import { ActionIcon } from '$lib/components/app';
 	import { getChatMessageActionsContext } from '$lib/contexts';
@@ -25,7 +26,7 @@
 
 {#if siblingInfo && siblingInfo.totalSiblings > 1}
 	<div
-		aria-label="Message version {siblingInfo.currentIndex + 1} of {siblingInfo.totalSiblings}"
+		aria-label="消息第 {siblingInfo.currentIndex + 1} / {siblingInfo.totalSiblings} 版"
 		class="flex items-center gap-1 text-xs text-muted-foreground {className}"
 		role="navigation"
 	>
@@ -34,7 +35,7 @@
 			disabled={!hasPrevious}
 			icon={ChevronLeft}
 			onclick={() => messageActions.navigateToSibling(previousSiblingId!)}
-			tooltip="Previous version"
+			tooltip={t('Previous version')}
 		/>
 
 		<span class="px-1 font-mono text-xs">
@@ -46,7 +47,7 @@
 			disabled={!hasNext}
 			icon={ChevronRight}
 			onclick={() => messageActions.navigateToSibling(nextSiblingId!)}
-			tooltip="Next version"
+			tooltip={t('Next version')}
 		/>
 	</div>
 {/if}

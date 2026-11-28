@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Folder, X } from '@lucide/svelte';
 	import { ActionIcon } from '$lib/components/app/actions';
 	import * as Tooltip from '$lib/components/ui/tooltip';
@@ -57,14 +58,14 @@
 			class="w-0 overflow-hidden opacity-0 transition-[width,opacity] duration-200 ease-out group-hover:w-auto group-hover:opacity-100"
 		>
 			<ActionIcon
-				ariaLabel="Reset working directory"
+				ariaLabel={t('Reset working directory')}
 				class="!h-4 !w-4 shrink-0 text-muted-foreground hover:text-foreground"
 				{disabled}
 				icon={X}
 				iconSize="h-3 w-3"
 				onclick={onClear}
 				stopPropagationOnClick
-				tooltip="Reset working directory"
+				tooltip={t('Reset working directory')}
 			/>
 		</div>
 	{/if}

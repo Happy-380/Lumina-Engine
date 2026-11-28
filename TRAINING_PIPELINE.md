@@ -1,7 +1,7 @@
 # Lumina-Engine 三段式训练流程（Stage1 → Stage2 → Stage3）
 
 > 适用：`SmallThinker-4BA0.6B-Instruct`（MoE）QLoRA 三阶段微调
-> 工具：`Lumina-Engine-Bin\Lumina-Engine-train.exe`（Build 33）
+> 工具：`Lumina-Engine-Bin\Lumina-Engine-train.exe`（Build 34）
 >
 > **Build 33：训练代码与数值未变**（只新增 `prism.hadamard.*` 旋转推理支持 + 版本号）。
 > 顺带确认一个**既有**限制（与 Build 33 无关）：Qwen3.5 系列（`qwen35`）在 `-b/-ub ≥ 96` 时会触发
@@ -10,6 +10,9 @@
 > 是否用 prism 模型训练都遵循同一套流程：`prism.hadamard.*` 只影响基座的 `mul_mat` 输入旋转，
 > LoRA 适配器仍作用在「未旋转」的原始激活基上（即与原模型数学等价），适配器格式不变。
 >
+> **Build 34：`--no-mask-history` 下改为整段渲染** —— 首条是 `system`（系统提示/工具清单）或含
+> `<tool_response>` 的对话现在都能训；之前这类数据会被模板以 `No user query found in messages` 整份丢弃。
+> 数值不受影响（适配器 SHA-256 与 Build 30 基线一致）。
 > **Build 30 起：本文所有示例命令已显式加 `--no-mask-history`。** 另外两点来自 Build 30 的命令复核：
 > ① 8 GB 机器上默认 LoRA targets 会被**静默缩减**（MoE 专家 FFN `ffn_up/ffn_down` 被丢掉，只留
 > `attn_*` + `ffn_gate_inp`，AdamW 7.00 → 0.25 GiB）——想训专家 FFN 就用 `--lora-targets` 显式指定，

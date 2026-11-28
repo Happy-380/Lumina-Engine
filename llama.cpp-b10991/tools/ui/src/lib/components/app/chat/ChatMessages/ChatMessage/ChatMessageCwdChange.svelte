@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Folder, FolderX } from '@lucide/svelte';
 	import type { DatabaseMessage } from '$lib/types';
 	import { parseCwdMessage } from '$lib/utils';
@@ -20,11 +21,11 @@
 		{#if info.path === null}
 			<FolderX class="text-muted-foreground/60 h-3.5 w-3.5 shrink-0" />
 
-			<span class="text-foreground/80 text-sm font-medium">Working directory cleared</span>
+			<span class="text-foreground/80 text-sm font-medium">{t('Working directory cleared')}</span>
 		{:else}
 			<Folder class="text-muted-foreground/60 h-3.5 w-3.5 shrink-0" />
 
-			<span class="text-foreground/80 text-sm font-medium">Set working directory to&nbsp;</span>
+			<span class="text-foreground/80 text-sm font-medium">把工作目录设为&nbsp;</span>
 
 			<span class="font-mono text-foreground/90 text-sm break-all" title={info.path}>
 				{info.display}

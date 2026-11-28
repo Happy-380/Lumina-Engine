@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Eye, FileText, Info } from '@lucide/svelte';
 	import { SyntaxHighlightedCode } from '$lib/components/app';
 	import * as Alert from '$lib/components/ui/alert';
@@ -92,9 +93,7 @@
 		size="sm"
 		variant={pdfViewMode === PdfViewMode.TEXT ? 'default' : 'outline'}
 	>
-		<FileText class="mr-1 {ICON_CLASS_DEFAULT}" />
-		Text
-	</Button>
+		<FileText class="mr-1 {ICON_CLASS_DEFAULT}" />{t('Text')}</Button>
 
 	<Button
 		disabled={pdfImagesLoading}
@@ -117,12 +116,10 @@
 	<Alert.Root class="mb-4 max-w-4xl">
 		<Info class={ICON_CLASS_DEFAULT} />
 
-		<Alert.Title>Preview only</Alert.Title>
+		<Alert.Title>{t('Preview only')}</Alert.Title>
 
 		<Alert.Description>
-			<span class="inline-flex">
-				The selected model does not support vision. Only the extracted
-				<!-- svelte-ignore a11y_click_events_have_key_events -->
+			<span class="inline-flex">{t('The selected model does not support vision. Only the extracted')}<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<span
 					class="mx-1 cursor-pointer underline"
@@ -143,7 +140,7 @@
 				class="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-4 border-white border-t-transparent"
 			></div>
 
-			<p class="text-white/70">Converting PDF to images...</p>
+			<p class="text-white/70">{t('Converting PDF to images...')}</p>
 		</div>
 	</div>
 {:else if pdfImagesError}
@@ -151,7 +148,7 @@
 		<div class="text-center">
 			<FileText class="mx-auto mb-4 h-16 w-16 text-white/50" />
 
-			<p class="mb-4 text-white/70">Failed to load PDF images</p>
+			<p class="mb-4 text-white/70">{t('Failed to load PDF images')}</p>
 
 			<p class="text-sm text-white/50">{pdfImagesError}</p>
 		</div>
@@ -160,7 +157,7 @@
 	{#each pdfImages as image, index (image)}
 		<p class="mb-2 text-sm text-white/50">Page {index + 1}</p>
 
-		<img alt="PDF Page {index + 1}" class="mx-auto max-w-[85vw] rounded-lg shadow-lg" src={image} />
+		<img alt="PDF 第 {index + 1} 页" class="mx-auto max-w-[85vw] rounded-lg shadow-lg" src={image} />
 
 		<div class="h-4"></div>
 	{/each}
@@ -169,7 +166,7 @@
 		<div class="text-center">
 			<FileText class="mx-auto mb-4 h-16 w-16 text-white/50" />
 
-			<p class="text-white/70">No PDF pages available</p>
+			<p class="text-white/70">{t('No PDF pages available')}</p>
 		</div>
 	</div>
 {/if}

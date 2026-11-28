@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { FlaskConical, RotateCcw } from '@lucide/svelte';
 	import { SettingsChatParameterSourceIndicator } from '$lib/components/app/settings';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -101,13 +102,13 @@
 
 					{#if isCustomRealTime}
 						<button
-							aria-label="Reset to default"
+							aria-label={t('Reset to default')}
 							class="absolute top-1/2 right-2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded transition-colors hover:bg-muted"
 							onclick={() => {
 								settingsStore.resetParameterToServerDefault(field.key);
 								onConfigChange(field.key, '');
 							}}
-							title="Reset to default"
+							title={t('Reset to default')}
 							type="button"
 						>
 							<RotateCcw class="h-3 w-3" />
@@ -154,9 +155,7 @@
 								onConfigChange(SETTINGS_KEYS.SHOW_SYSTEM_MESSAGE, Boolean(checked))}
 						/>
 
-						<Label class="cursor-pointer text-sm font-normal" for="showSystemMessage">
-							Show system message in conversations
-						</Label>
+						<Label class="cursor-pointer text-sm font-normal" for="showSystemMessage">{t('Show system message in conversations')}</Label>
 					</div>
 				{/if}
 			{:else if field.type === SettingsFieldType.SELECT}
@@ -213,13 +212,13 @@
 
 						{#if isCustomRealTime}
 							<button
-								aria-label="Reset to default"
+								aria-label={t('Reset to default')}
 								class="absolute top-1/2 right-8 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded transition-colors hover:bg-muted"
 								onclick={() => {
 									settingsStore.resetParameterToServerDefault(field.key);
 									onConfigChange(field.key, '');
 								}}
-								title="Reset to default"
+								title={t('Reset to default')}
 								type="button"
 							>
 								<RotateCcw class="h-3 w-3" />

@@ -61,6 +61,11 @@ FORBIDDEN_CHARS = set('[]?*:<>|"' + chr(92))
 # Trees that exist only for the optional npm UI build.
 EXCLUDE_TOP_SUBDIRS = {
     ("tools", "ui", "src"),
+    ("tools", "ui", "node_modules"),
+    ("tools", "ui", ".svelte-kit"),
+    ("tools", "ui", "dist"),
+    ("tools", "ui", "dev-dist"),
+    ("tools", "ui", "build"),
 }
 
 # x86 *build* trees are already covered by EXCLUDE_TOP_DIRS; guard against others.

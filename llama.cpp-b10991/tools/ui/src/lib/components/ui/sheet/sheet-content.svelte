@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { t } from '$lib/i18n';
 	import { tv, type VariantProps } from 'tailwind-variants';
 	export const sheetVariants = tv({
 		base: `border-border/30 dark:border-border/20 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fill-mode-forwards fixed z-50 flex flex-col gap-4 shadow-sm transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 ${PANEL_CLASSES}`,
@@ -58,7 +59,7 @@
 		>
 			<XIcon class="size-4" />
 
-			<span class="sr-only">Close</span>
+			<span class="sr-only">{t('Close')}</span>
 		</SheetPrimitive.Close>
 	</SheetPrimitive.Content>
 </SheetPrimitive.Portal>

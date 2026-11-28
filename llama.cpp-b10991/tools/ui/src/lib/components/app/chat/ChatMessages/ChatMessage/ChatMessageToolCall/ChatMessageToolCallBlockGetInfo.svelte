@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Info, Loader2 } from '@lucide/svelte';
 	import { AgenticSectionType } from '$lib/enums';
 	import { toolsStore } from '$lib/stores';
@@ -54,7 +55,7 @@
 	<Info class="text-muted-foreground/60 h-3.5 w-3.5 shrink-0" />
 
 	{#if showSpinner}
-		<span class="text-foreground/80 text-sm font-medium">Runtime info</span>
+		<span class="text-foreground/80 text-sm font-medium">{t('Runtime info')}</span>
 
 		<Loader2 class="text-muted-foreground/70 h-3 w-3 animate-spin" />
 	{:else if infoMeta.errorMessage}
@@ -73,6 +74,6 @@
 			<span class="font-mono text-foreground/90 text-sm" title={infoMeta.cwd}>{cwdDisplay}</span>
 		{/if}
 	{:else}
-		<span class="text-foreground/80 text-sm font-medium">Runtime info</span>
+		<span class="text-foreground/80 text-sm font-medium">{t('Runtime info')}</span>
 	{/if}
 </div>

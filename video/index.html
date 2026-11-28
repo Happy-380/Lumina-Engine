@@ -1,267 +1,434 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=1920, height=1080">
-    <title>Lumina Engine — 功能介绍</title>
-    <script src="vendor/gsap.min.js"></script>
-    <style>
-      :root {
-        --bg: #05080e;
-        --ink: #eef2fc;
-        --muted: #9aadca;
-        --cyan: #67D4FF;
-        --blue: #F2BAFF;
-        --violet: #F2BAFF;
-        --line: rgba(120, 160, 220, 0.16);
-        --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
-        --sans: "Segoe UI", system-ui, sans-serif;
-        --cn-font: "Microsoft YaHei", "Microsoft YaHei UI", sans-serif;
-      }
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body {
-        width: 1920px; height: 1080px; overflow: hidden;
-        background: var(--bg); color: var(--ink); font-family: var(--cn-font);
-        -webkit-font-smoothing: antialiased;
-      }
-      #root {
-        position: relative; width: 100%; height: 100%; overflow: hidden;
-        background:
-          radial-gradient(1200px 700px at 20% 10%, rgba(103, 212, 255, 0.14), transparent 60%),
-          radial-gradient(1100px 700px at 84% 90%, rgba(242, 186, 255, 0.15), transparent 62%),
-          var(--bg);
-      }
-      .grid { position: absolute; inset: -60px; opacity: 0.32;
-        background-image:
-          linear-gradient(to right, var(--line) 1px, transparent 1px),
-          linear-gradient(to bottom, var(--line) 1px, transparent 1px);
-        background-size: 120px 120px; }
-      .vignette { position: absolute; inset: 0; pointer-events: none;
-        background: radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%); }
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>Lumina Engine — 纯 CPU 的本地推理与训练引擎</title>
+<script src="vendor/gsap.min.js"></script>
+<style>
+  @font-face{font-family:"Lumina Sans";src:url("assets/fonts/lumina-sans-400.woff2") format("woff2");font-weight:400;font-style:normal}
+  @font-face{font-family:"Lumina Sans";src:url("assets/fonts/lumina-sans-700.woff2") format("woff2");font-weight:700 900;font-style:normal}
+  @font-face{font-family:"Lumina Mono";src:url("assets/fonts/lumina-mono-400.woff2") format("woff2");font-weight:400;font-style:normal}
+  @font-face{font-family:"Lumina Mono";src:url("assets/fonts/lumina-mono-700.woff2") format("woff2");font-weight:700;font-style:normal}
+  :root{
+    --bg:#04070c; --ink:#eef3fb; --muted:#93a6c4; --dim:#5d6f8c;
+    --cyan:#67d4ff; --violet:#c8a6ff; --warm:#ffc46b;
+    --line:rgba(120,160,220,.14);
+    --sans:"Lumina Sans",system-ui,sans-serif;
+    --cn:"Lumina Sans",system-ui,sans-serif;
+    --mono:"Lumina Mono",ui-monospace,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:var(--cn);-webkit-font-smoothing:antialiased}
+  #root{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--bg)}
 
-      .clip { position: absolute; inset: 0; }
-      .stage { position: absolute; inset: 0; padding: 80px 130px 130px;
-        display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-      .en { font-weight: 800; letter-spacing: 0.01em; line-height: 1.1; }
-      .cn { color: var(--ink); font-size: 46px; font-weight: 600; margin-top: 26px; }
-      .cn.sm { font-size: 38px; color: var(--muted); font-weight: 500; }
-      .kicker { font-size: 26px; letter-spacing: 0.42em; color: var(--cyan); margin-bottom: 30px; }
-      .glow { text-shadow: 0 0 80px rgba(103, 212, 255, 0.45); }
-      .panel { background: rgba(16, 24, 40, 0.72); border: 1px solid var(--line);
-        border-radius: 20px; box-shadow: 0 30px 80px rgba(0,0,0,0.45); }
-      .foot { position: absolute; left: 0; right: 0; bottom: 42px; text-align: center;
-        font-size: 23px; color: #8aa0c4; }
+  /* ---------- 常驻背景（不随时间消失，全片连续） ---------- */
+  #glowA{position:absolute;left:-320px;top:-380px;width:1500px;height:1400px;
+    background:radial-gradient(closest-side,rgba(103,212,255,.20),transparent 72%);pointer-events:none}
+  #glowB{position:absolute;right:-420px;bottom:-520px;width:1700px;height:1500px;
+    background:radial-gradient(closest-side,rgba(200,166,255,.20),transparent 70%);pointer-events:none}
+  #grid{position:absolute;inset:-80px;opacity:.5;
+    background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),
+                     linear-gradient(to bottom,var(--line) 1px,transparent 1px);
+    background-size:120px 120px;pointer-events:none}
+  #gridFine{position:absolute;inset:-80px;opacity:.22;
+    background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),
+                     linear-gradient(to bottom,var(--line) 1px,transparent 1px);
+    background-size:24px 24px;pointer-events:none}
+  #sweep{position:absolute;top:-320px;left:-520px;width:520px;height:1800px;pointer-events:none;
+    background:linear-gradient(100deg,transparent,rgba(140,220,255,.10),rgba(200,166,255,.06),transparent);
+    filter:blur(2px);opacity:.9}
+  #flash{position:absolute;left:-260px;top:330px;width:130px;height:420px;opacity:0;pointer-events:none;
+    z-index:30;transform:skewX(-12deg);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.85) 46%,rgba(190,230,255,.6) 70%,transparent);
+    mix-blend-mode:screen;filter:blur(2.5px)}
+  #vignette{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 92% at 50% 46%,transparent 52%,rgba(0,0,0,.62) 100%)}
+  #spine{position:absolute;left:108px;top:0;width:2px;height:1080px;background:rgba(120,160,220,.12)}
+  #spineFill{position:absolute;left:0;top:0;width:2px;height:0;
+    background:linear-gradient(to bottom,rgba(103,212,255,.85),rgba(200,166,255,.85))}
 
-      /* 所有含中文的文本显式使用微软雅黑 */
-      .kicker, .en, .cn, .foot,
-      .tile .tx, .tile .tz, .tile .ck,
-      .chip .t, .chip .d, .chip .z,
-      .byte .tag, .links .tag {
-        font-family: var(--cn-font);
-      }
+  /* ---------- 排版基元 ---------- */
+  .mono{font-family:var(--mono);letter-spacing:.06em}
+  .kicker{font-family:var(--mono);font-size:22px;letter-spacing:.34em;color:var(--cyan);text-transform:uppercase}
+  .huge{font-size:132px;font-weight:800;line-height:.98;letter-spacing:-.03em}
+  .big{font-size:88px;font-weight:800;line-height:1.04;letter-spacing:-.02em}
+  .mid{font-size:44px;font-weight:600;line-height:1.35;color:#dbe6f7}
+  .small{font-size:27px;line-height:1.5;color:var(--muted)}
+  .tiny{font-family:var(--mono);font-size:20px;color:var(--dim);letter-spacing:.08em}
+  .lineMask{overflow:hidden;display:block}
+  .lineMask > span{display:block}
 
-      .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; margin-top: 54px; width: 1500px; }
-      .tile { padding: 34px 28px; text-align: left; }
-      .tile .ix { font-family: var(--mono); font-size: 22px; color: var(--cyan); }
-      .tile .tx { font-size: 42px; font-weight: 700; margin-top: 16px; }
-      .tile .tz { font-size: 26px; color: var(--muted); margin-top: 10px; }
-      .tile .ck { font-size: 26px; color: var(--cyan); margin-top: 16px; }
+  .clip{position:absolute;inset:0}
+  .pad{padding:0 200px}
 
-      .bytes { width: 900px; margin-top: 14px; display: flex; flex-direction: column; gap: 22px; }
-      .byte { display: flex; align-items: center; gap: 18px; font-size: 27px; }
-      .byte .tag { width: 250px; flex-shrink: 0; white-space: nowrap; text-align: right; color: var(--muted); }
-      .byte .track { flex: 1; height: 26px; border-radius: 999px; background: rgba(120,160,220,0.14); overflow: hidden; }
-      .byte .fill { height: 100%; width: 100%; border-radius: 999px;
-        background: linear-gradient(90deg, var(--cyan), var(--blue)); }
-      .byte.after .fill { width: 94.28%; background: linear-gradient(90deg, var(--violet), var(--cyan)); }
+  /* ---------- 终端 ---------- */
+  #term{position:absolute;left:430px;top:250px;width:1060px;border-radius:16px;
+    background:linear-gradient(180deg,rgba(9,14,24,.96),rgba(6,10,18,.98));
+    border:1px solid rgba(120,160,220,.18);box-shadow:0 50px 120px rgba(0,0,0,.6);overflow:hidden}
+  #termBar{height:44px;display:flex;align-items:center;gap:10px;padding:0 18px;
+    border-bottom:1px solid rgba(120,160,220,.14);background:rgba(255,255,255,.02)}
+  .dot{width:11px;height:11px;border-radius:50%;background:#2b3a52}
+  .dot.r{background:#ff6b6b55}.dot.y{background:#ffc46b55}.dot.g{background:#59d98e55}
+  #termBar .t{font-family:var(--mono);font-size:17px;color:var(--dim);margin-left:8px}
+  #termBody{padding:26px 30px 34px;font-family:var(--mono);font-size:25px;line-height:1.72;color:#c9d8ee}
+  .tl{white-space:pre}
+  .c-cy{color:var(--cyan)}.c-vi{color:var(--violet)}.c-wa{color:var(--warm)}.c-di{color:var(--dim)}
+  #caret{display:inline-block;width:12px;height:26px;background:var(--cyan);vertical-align:-3px;margin-left:4px}
 
-      .chips { display: flex; gap: 22px; margin-top: 48px; }
-      .chip { padding: 26px 36px; min-width: 320px; }
-      .chip .t { font-size: 24px; color: var(--cyan); }
-      .chip .d { font-size: 32px; margin-top: 10px; font-weight: 600; }
-      .chip .z { font-size: 24px; color: var(--muted); margin-top: 6px; }
+  /* ---------- 产品窗口 ---------- */
+  .win{position:absolute;border-radius:18px;overflow:hidden;background:#0a0f18;
+    border:1px solid rgba(140,180,240,.16);box-shadow:0 60px 150px rgba(0,0,0,.66)}
+  .win img{display:block;width:100%;height:100%;object-fit:cover}
+  #uiWrap{position:absolute;left:120px;top:150px;width:1150px;height:790px;border-radius:20px;overflow:hidden}
+  #uiShot{position:absolute;left:0;top:0;width:1150px;height:790px;
+    background:url("assets/ui_focus.png") center center/1150px auto no-repeat}
+  #setShot{position:absolute;left:0;top:0;width:100%;height:100%;
+    background:url("assets/ui_settings_focus.png") center center/cover no-repeat}
+  #setWrap{position:absolute;left:300px;top:108px;width:1320px;height:720px;border-radius:20px;overflow:hidden}
 
-      .vgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 16px; margin-top: 46px; width: 1480px; }
-      .vg { font-family: var(--mono); font-size: 24px; padding: 20px 10px; text-align: center;
-        border-radius: 14px; background: rgba(16,24,40,0.7); border: 1px solid var(--line); }
+  /* 右侧说明栏（不再压在 UI 上，避免看不清） */
+  #side{position:absolute;left:1330px;top:170px;width:500px}
+  #askBox{position:relative;margin-top:26px;width:500px;min-height:112px;border-radius:22px;
+    background:rgba(20,26,38,.92);border:1px solid rgba(150,190,255,.20);display:flex;align-items:center;
+    padding:22px 26px;font-size:28px;color:#e8f0ff;line-height:1.35}
+  #caret2{display:inline-block;width:3px;height:32px;background:var(--cyan);margin-left:6px;vertical-align:-6px}
+  #answerCard{position:relative;margin-top:24px;width:500px;padding:28px 30px;border-radius:20px;
+    background:linear-gradient(180deg,rgba(12,18,30,.95),rgba(8,12,20,.96));
+    border:1px solid rgba(150,190,255,.18);box-shadow:0 40px 100px rgba(0,0,0,.55)}
+  #answerCard .role{font-family:var(--mono);font-size:19px;letter-spacing:.2em;color:var(--cyan);margin-bottom:16px}
+  #answerCard .ans{font-size:31px;line-height:1.45;font-weight:600;color:#f2f7ff}
+  #s3-meta{margin-top:26px}
+  #cursor{position:absolute;width:26px;height:26px;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,#ffffff,#8ecbff 60%,#3b7bd8);
+    box-shadow:0 0 26px rgba(120,200,255,.9)}
 
-      .links { margin-top: 44px; display: flex; flex-direction: column; gap: 16px; font-size: 32px; }
-      .links .row { display: flex; gap: 22px; justify-content: center; align-items: baseline; }
-      .links .tag { color: var(--muted); width: 220px; text-align: right; }
-      .links .u { color: var(--ink); font-family: var(--mono); }
-      .links .donate .u { color: var(--blue); }
-    </style>
-  </head>
-  <body>
-    <div data-hf-id="hf-qbnw" id="root" data-composition-id="main" data-start="0" data-duration="60" data-width="1920" data-height="1080">
-      <div data-hf-id="hf-oozy" class="grid" id="grid"></div>
+  /* ---------- 检索证据卡 ---------- */
+  #evi{position:absolute;left:250px;top:210px;width:1420px}
+  #eviRow{display:flex;gap:26px;margin-top:38px}
+  .eviCard{flex:1;padding:30px 32px;border-radius:18px;background:rgba(10,16,26,.86);
+    border:1px solid rgba(140,180,240,.16)}
+  .eviCard .k{font-family:var(--mono);font-size:18px;letter-spacing:.18em;color:var(--violet)}
+  .eviCard .v{font-size:34px;font-weight:700;margin-top:12px}
+  .eviCard .u{font-size:23px;color:var(--muted);margin-top:10px;line-height:1.45}
+  #bigNum{font-family:var(--mono);font-size:150px;font-weight:700;letter-spacing:-.02em;
+    color:#eaf3ff;line-height:1}
 
-      <!-- 1 · 封面 -->
-      <section data-hf-id="hf-ce86" class="clip" id="s1" data-start="0" data-duration="3.3" data-track-index="0">
-        <div data-hf-id="hf-sa1w" class="stage" id="s1-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-jehu" class="en glow" id="s1-en" style="font-size:150px;letter-spacing:-0.02em;font-family:var(--sans);">LUMINA ENGINE</div>
-          <div data-hf-id="hf-z4kr" class="cn" id="s1-cn">它，就是快。</div>
-        </div>
-      </section>
+  /* ---------- 训练 / 数字 ---------- */
+  #trainCard{position:absolute;left:200px;top:300px;width:1520px}
+  #progress{position:relative;height:16px;border-radius:9px;background:rgba(120,160,220,.14);
+    margin-top:34px}
+  #progressTrack{position:absolute;inset:0;border-radius:9px;overflow:hidden;background:rgba(120,160,220,.14)}
+  #tick50{position:absolute;left:50%;top:-16px;width:2px;height:48px;background:rgba(150,200,255,.45)}
+  #tick50Label{position:absolute;left:50%;top:-52px;transform:translateX(-50%);
+    font-family:var(--mono);font-size:22px;color:var(--muted);letter-spacing:.1em}
+  #crossAnchor{position:absolute;left:50%;top:-10px;width:0;height:0}
+  #cross{position:absolute;left:-13px;top:0;width:26px;height:26px;border-radius:50%;
+    border:2px solid #ffffff;opacity:0;
+    box-shadow:0 0 30px rgba(160,220,255,.95),0 0 70px rgba(200,166,255,.7)}
+  #crossText{position:absolute;left:calc(50% + 26px);top:-6px;font-family:var(--mono);
+    font-size:26px;color:#eaf4ff;letter-spacing:.08em;opacity:0}
+  #progressFill{position:absolute;left:0;top:0;height:16px;width:0;border-radius:9px;
+    background:linear-gradient(90deg,var(--cyan),var(--violet))}
+  #trainLine{font-family:var(--mono);font-size:30px;color:#cfe0f6;margin-top:26px;letter-spacing:.02em}
+  #rounds{position:relative;height:150px;margin-top:54px}
+  #rounds .rail{position:absolute;left:0;top:70px;height:2px;width:0;
+    background:linear-gradient(90deg,rgba(103,212,255,.8),rgba(200,166,255,.8))}
+  #rounds .node{position:absolute;top:56px;width:30px;height:30px;border-radius:50%;
+    background:#0b1220;border:2px solid rgba(150,190,255,.5)}
+  #rounds .lbl{position:absolute;top:96px;font-family:var(--mono);font-size:20px;color:var(--muted)}
 
-      <!-- 2 · 总览 -->
-      <section data-hf-id="hf-6w5b" class="clip" id="s2" data-start="2.6" data-duration="8.1" data-track-index="1">
-        <div data-hf-id="hf-grob" class="stage" id="s2-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-ih0l" class="kicker" id="s2-k">总览</div>
-          <div data-hf-id="hf-fgir" class="en" id="s2-en" style="font-size:118px;">四件事，替你做了。</div>
-          <div data-hf-id="hf-j6iy" class="cn sm" id="s2-cn">原版没做的，这台引擎都补上。</div>
-          <div data-hf-id="hf-hovr" class="tiles">
-            <div data-hf-id="hf-h1v2" class="tile panel"><div data-hf-id="hf-80ps" class="ix">01</div><div data-hf-id="hf-0nah" class="tx">加速</div><div data-hf-id="hf-l09i" class="tz">查表内核</div></div>
-            <div data-hf-id="hf-nr8y" class="tile panel"><div data-hf-id="hf-2rtl" class="ix">02</div><div data-hf-id="hf-8jy4" class="tx">压缩</div><div data-hf-id="hf-2w26" class="tz">无损容器</div></div>
-            <div data-hf-id="hf-o5jz" class="tile panel"><div data-hf-id="hf-783q" class="ix">03</div><div data-hf-id="hf-wvso" class="tx">训练</div><div data-hf-id="hf-mtvb" class="tz">量化可训</div></div>
-            <div data-hf-id="hf-ojv0" class="tile panel"><div data-hf-id="hf-1z7j" class="ix">04</div><div data-hf-id="hf-6m3s" class="tx">选路</div><div data-hf-id="hf-t186" class="tz">自动匹配</div></div>
-          </div>
-        </div>
-      </section>
+  #metrics{position:absolute;left:200px;top:300px;width:1520px;display:flex;gap:40px}
+  .metric{flex:1;padding:38px 34px;border-radius:20px;background:rgba(10,16,26,.8);
+    border:1px solid rgba(140,180,240,.16)}
+  .metric .num{font-family:var(--mono);font-size:86px;font-weight:700;line-height:1;color:#f2f8ff}
+  .metric .num small{font-size:38px;color:var(--muted);font-weight:600;margin-left:6px}
+  .metric .cap{font-size:24px;color:var(--muted);margin-top:16px;line-height:1.4}
+  .metric .was{font-family:var(--mono);font-size:20px;color:var(--dim);margin-top:12px}
 
-      <!-- 3 · 加速 -->
-      <section data-hf-id="hf-sd2i" class="clip" id="s3" data-start="10.0" data-duration="6.3" data-track-index="2">
-        <div data-hf-id="hf-nkoe" class="stage" id="s3-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-l9m6" class="kicker" id="s3-k">01 · 加速</div>
-          <div data-hf-id="hf-wbkw" class="en" id="s3-en" style="font-size:132px;">别乘。去查。</div>
-          <div data-hf-id="hf-rw7t" class="cn sm" id="s3-cn">同样的权重，更快的推理。</div>
-          <div data-hf-id="hf-exrd" class="chips">
-            <div data-hf-id="hf-k1z8" class="chip panel"><div data-hf-id="hf-mnxn" class="t">生成</div><div data-hf-id="hf-2bfl" class="d">×1.30</div><div data-hf-id="hf-omm2" class="z">每秒更多字</div></div>
-            <div data-hf-id="hf-9dfg" class="chip panel"><div data-hf-id="hf-tzt3" class="t">长提示 2048</div><div data-hf-id="hf-1wxq" class="d">×1.57</div><div data-hf-id="hf-u7em" class="z">越长的提示越快</div></div>
-          </div>
-          <div data-hf-id="hf-4e42" class="foot" id="s3-foot">测试条件：Bonsai-8B Q1_0 · Intel i5-12500H · 6 线程 · 与原版同机对比</div>
-        </div>
-      </section>
+  /* ---------- 结尾 ---------- */
+  #endWrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #wordmark{font-size:150px;font-weight:800;letter-spacing:-.035em;font-family:var(--sans);
+    background:linear-gradient(100deg,#ffffff 20%,#a8ddff 55%,#d6bcff 85%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  #endSub{font-size:34px;color:#cfdcf0;margin-top:26px;letter-spacing:.04em}
+  #endLinks{display:flex;gap:54px;margin-top:64px;font-family:var(--mono);font-size:22px;color:var(--dim)}
+  #endLinks b{color:var(--muted);font-weight:600;margin-right:10px}
+  #buildTag{position:absolute;right:150px;bottom:96px;font-family:var(--mono);font-size:22px;color:var(--dim);letter-spacing:.16em}
+  #footNote{position:absolute;left:150px;bottom:96px;font-family:var(--mono);font-size:20px;color:var(--dim);letter-spacing:.08em}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="56" data-width="1920" data-height="1080">
 
-      <!-- 4 · 体积 -->
-      <section data-hf-id="hf-hnkz" class="clip" id="s4" data-start="15.6" data-duration="7.0" data-track-index="3">
-        <div data-hf-id="hf-9c7x" class="stage" id="s4-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-ktwb" class="kicker" id="s4-k">02 · 体积</div>
-          <div data-hf-id="hf-dj7l" class="en" id="s4-en" style="font-size: 116px; text-align: center">小了一点，一点没少。</div>
-          <div data-hf-id="hf-z392" class="cn sm" id="s4-cn">无损容器，字节级别原样还原。</div>
-          <div data-hf-id="hf-paio" class="bytes" id="s4-bytes">
-            <div data-hf-id="hf-16ar" class="byte before"><div data-hf-id="hf-3itc" class="tag">原文件</div><div data-hf-id="hf-64lp" class="track"><div data-hf-id="hf-4qej" class="fill"></div></div></div>
-            <div data-hf-id="hf-w00s" class="byte after"><div data-hf-id="hf-a0xv" class="tag">.gguf.lumina</div><div data-hf-id="hf-gav5" class="track"><div data-hf-id="hf-lwnf" class="fill"></div></div></div>
-          </div>
-          <div data-hf-id="hf-5kf9" class="cn sm" id="s4-note" style="margin-top:28px;">加载时透明还原，并缓存复用。</div>
-          <div data-hf-id="hf-qnzc" class="foot" id="s4-foot">测试条件：SmallThinker-4BA0.6B-Instruct Q4_K_M · 还原后与原文件字节完全一致</div>
-        </div>
-      </section>
+  <!-- 常驻层：全片不切 -->
+  <div id="glowA"></div>
+  <div id="glowB"></div>
+  <div id="grid"></div>
+  <div id="gridFine"></div>
+  <div id="sweep"></div>
+  <div id="flash"></div>
+  <div id="spine"><div id="spineFill"></div></div>
+  <div id="vignette"></div>
 
-      <!-- 5 · 训练 -->
-      <section data-hf-id="hf-8gg1" class="clip" id="s5" data-start="21.9" data-duration="4.5" data-track-index="4">
-        <div data-hf-id="hf-7ooo" class="stage" id="s5-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-a2lj" class="kicker" id="s5-k">03 · 训练</div>
-          <div data-hf-id="hf-x5pv" class="en" id="s5-en" style="font-size:132px;">有什么，训什么。</div>
-          <div data-hf-id="hf-8o85" class="cn sm" id="s5-cn">量化基座保持冻结。</div>
-          <div data-hf-id="hf-yg6b" class="cn sm" id="s5-sub" style="margin-top:30px;">只训低秩适配器，输出标准 LoRA。</div>
-        </div>
-      </section>
-
-      <!-- 6 · 专家 -->
-      <section data-hf-id="hf-rv8d" class="clip" id="s6" data-start="25.7" data-duration="4.5" data-track-index="5">
-        <div data-hf-id="hf-ks33" class="stage" id="s6-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-mnw2" class="kicker" id="s6-k">03 · 训练</div>
-          <div data-hf-id="hf-h59s" class="en" id="s6-en" style="font-size:132px;">专家，也照训。</div>
-          <div data-hf-id="hf-zcaz" class="cn sm" id="s6-cn">混合专家模型，一样能微调。</div>
-          <div data-hf-id="hf-6s76" class="cn sm" id="s6-sub" style="margin-top:30px;">路由与三维专家适配器，全部可训。</div>
-        </div>
-      </section>
-
-      <!-- 7 · 选路 -->
-      <section data-hf-id="hf-s5jc" class="clip" id="s7" data-start="29.5" data-duration="5.7" data-track-index="6">
-        <div data-hf-id="hf-hh9u" class="stage" id="s7-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-obcu" class="kicker" id="s7-k">04 · 选路</div>
-          <div data-hf-id="hf-mp6c" class="en" id="s7-en" style="font-size:118px;">一份构建，自己认路。</div>
-          <div data-hf-id="hf-ti66" class="cn sm" id="s7-cn">装在哪台机器，它自己知道。</div>
-          <div data-hf-id="hf-4dp9" class="chips">
-            <div data-hf-id="hf-86id" class="chip panel"><div data-hf-id="hf-mwuv" class="t">纯 CPU</div><div data-hf-id="hf-px6l" class="d">全部变体</div></div>
-            <div data-hf-id="hf-8kte" class="chip panel"><div data-hf-id="hf-itp3" class="t">集成显卡</div><div data-hf-id="hf-wcd0" class="d">算子卸载</div></div>
-            <div data-hf-id="hf-akcj" class="chip panel"><div data-hf-id="hf-vtok" class="t">独立显卡</div><div data-hf-id="hf-044a" class="d">整层上显存</div></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 8 · 回顾 -->
-      <section data-hf-id="hf-yk3j" class="clip" id="s8" data-start="34.5" data-duration="6.1" data-track-index="7">
-        <div data-hf-id="hf-jlkx" class="stage" id="s8-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-nt24" class="en glow" id="s8-en" style="font-size:132px;">四件事。一台引擎。</div>
-          <div data-hf-id="hf-7h4k" class="cn sm" id="s8-cn">不多不少，刚刚好。</div>
-          <div data-hf-id="hf-eqlz" class="tiles">
-            <div data-hf-id="hf-oy61" class="tile panel"><div data-hf-id="hf-tzvh" class="tx">加速</div><div data-hf-id="hf-t309" class="ck">✓ 查表内核</div></div>
-            <div data-hf-id="hf-pch2" class="tile panel"><div data-hf-id="hf-41h0" class="tx">压缩</div><div data-hf-id="hf-wvfx" class="ck">✓ 无损容器</div></div>
-            <div data-hf-id="hf-pqs3" class="tile panel"><div data-hf-id="hf-4ats" class="tx">训练</div><div data-hf-id="hf-rjqs" class="ck">✓ 量化可训</div></div>
-            <div data-hf-id="hf-q534" class="tile panel"><div data-hf-id="hf-sw2o" class="tx">选路</div><div data-hf-id="hf-yskh" class="ck">✓ 自动匹配</div></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 9 · 数据 -->
-      <section data-hf-id="hf-poeb" class="clip" id="s9" data-start="39.9" data-duration="5.1" data-track-index="8">
-        <div data-hf-id="hf-qlik" class="stage" id="s9-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-3r75" class="en" id="s9-en" style="font-size:126px;">数据，直接喂。</div>
-          <div data-hf-id="hf-m8z3" class="cn sm" id="s9-cn">文本、对话、ShareGPT，三种格式。</div>
-          <div data-hf-id="hf-r29p" class="cn sm" id="s9-sub" style="margin-top:28px;">训练与验证分离 · 每 500 步存点 · 断点续训。</div>
-        </div>
-      </section>
-
-      <!-- 10 · 适配器 -->
-      <section data-hf-id="hf-hmw9" class="clip" id="s10" data-start="44.3" data-duration="4.5" data-track-index="9">
-        <div data-hf-id="hf-k5x2" class="stage" id="s10-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-tzzd" class="en" id="s10-en" style="font-size:118px;">训完，谁都能用。</div>
-          <div data-hf-id="hf-04ii" class="cn sm" id="s10-cn">输出标准 LoRA 适配器。</div>
-          <div data-hf-id="hf-3wey" class="cn sm" id="s10-sub" style="margin-top:28px;">与上游工具互通 · 可合并回基座。</div>
-        </div>
-      </section>
-
-      <!-- 11 · 变体 -->
-      <section data-hf-id="hf-1hi5" class="clip" id="s11" data-start="48.1" data-duration="7.5" data-track-index="10">
-        <div data-hf-id="hf-7g77" class="stage" id="s11-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-3lf1" class="en" id="s11-en" style="font-size:118px;">十四种芯，一份就够。</div>
-          <div data-hf-id="hf-k8pe" class="cn sm" id="s11-cn">一份二进制，自动匹配你的 CPU。</div>
-          <div data-hf-id="hf-jqma" class="vgrid" id="s11-grid">
-            <div data-hf-id="hf-rh1h" class="vg">x64</div><div data-hf-id="hf-hc1c" class="vg">sse42</div><div data-hf-id="hf-99lj" class="vg">sandybridge</div><div data-hf-id="hf-p0vc" class="vg">ivybridge</div>
-            <div data-hf-id="hf-8mnb" class="vg">piledriver</div><div data-hf-id="hf-xkbv" class="vg">haswell</div><div data-hf-id="hf-vzdj" class="vg">skylakex</div><div data-hf-id="hf-el7b" class="vg">cannonlake</div>
-            <div data-hf-id="hf-xkpq" class="vg">cascadelake</div><div data-hf-id="hf-gr7v" class="vg">icelake</div><div data-hf-id="hf-fe84" class="vg">cooperlake</div><div data-hf-id="hf-4zde" class="vg">zen4</div>
-            <div data-hf-id="hf-vasg" class="vg">alderlake</div><div data-hf-id="hf-d7cc" class="vg">sapphirerapids</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 12 · 结尾 -->
-      <section data-hf-id="hf-wvom" class="clip" id="s12" data-start="54.9" data-duration="5.1" data-track-index="11">
-        <div data-hf-id="hf-hzbg" class="stage" id="s12-stage" data-layout-allow-overflow="">
-          <div data-hf-id="hf-6fr8" class="en glow" id="s12-en" style="font-size:110px;letter-spacing:-0.02em;font-family:var(--sans);">LUMINA ENGINE</div>
-          <div data-hf-id="hf-is0q" class="cn sm" id="s12-cn">一台引擎，四种答案。</div>
-          <div data-hf-id="hf-w2z9" class="links" id="s12-links">
-            <div data-hf-id="hf-thy4" class="row"><span data-hf-id="hf-x08c" class="tag">GitHub</span><span data-hf-id="hf-3pjt" class="u">github.com/Happy-380/Lumina-Engine</span></div>
-            <div data-hf-id="hf-mw1l" class="row donate"><span data-hf-id="hf-g318" class="tag">爱发电</span><span data-hf-id="hf-5sx0" class="u">afdian.com/a/lumi_380</span></div>
-            <div data-hf-id="hf-lt04" class="row"><span data-hf-id="hf-lzfr" class="tag">Bilibili</span><span data-hf-id="hf-5vl3" class="u">space.bilibili.com/3546376302496335</span></div>
-          </div>
-        </div>
-      </section>
-
-      <div data-hf-id="hf-q7bi" class="vignette"></div>
+  <!-- 1 · 开场（0–6.4）：独白式两句 -->
+  <section class="clip" id="s1" data-start="0" data-duration="6.4" data-track-index="0">
+    <div class="pad" style="position:absolute;left:150px;top:326px;width:1400px">
+      <div class="kicker" id="s1-k">Qwen3.5 · 0.8B · Q4_K_M · 无 GPU</div>
+      <div class="huge lineMask" style="margin-top:34px"><span id="s1-a">没有显卡。</span></div>
+      <div class="huge lineMask" style="margin-top:6px;color:#b9cbe6"><span id="s1-b">8 GB 内存。</span></div>
     </div>
+  </section>
 
-    <script>
-      const tl = gsap.timeline({ paused: true });
+  <!-- 2 · 引擎点亮（6.0–13.4）：真实终端输出 -->
+  <section class="clip" id="s2" data-start="6.0" data-duration="7.4" data-track-index="1">
+    <div id="term">
+      <div id="termBar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="t">lumina-engine &nbsp;·&nbsp; cmd.exe</span></div>
+      <div id="termBody">
+        <div class="tl" id="t1">C:\&gt; Lumina-Engine-train.exe --version</div>
+        <div class="tl" id="t2"><span class="c-cy">build</span>      : <span class="c-wa">Build 36</span> (Based on llama.cpp b-10991)</div>
+        <div class="tl" id="t3">load_backend: loaded CPU backend from ggml-cpu-haswell.dll</div>
+        <div class="tl" id="t4">main: forcing k/v cache type to f32 for training</div>
+        <div class="tl" id="t5">lumina_dataset_init: 250 train datapoints, n_ctx = <span class="c-vi">32768</span></div>
+        <div class="tl" id="t6">train: data=0046635/0098816 loss=<span class="c-wa">1.693</span> acc=66.62%  <span class="c-cy">24.3 tok/s</span><span id="caret"></span></div>
+      </div>
+    </div>
+  </section>
 
-      // 唯一的动画：换页——整页水平滑动，无缝拼接（页内元素随页面静止）
-      const D = 0.55, SLIDE = 1920;
-      const enter = (sel, t) => tl.fromTo(sel, { x: SLIDE }, { x: 0, duration: D, ease: "expo.inOut" }, t);
-      const leave = (sel, t) => tl.to(sel, { x: -SLIDE, duration: D, ease: "expo.inOut" }, t);
+  <!-- 3 · 产品（12.8–22.2）：从终端“穿”进 WebUI，真实界面 -->
+  <section class="clip" id="s3" data-start="12.8" data-duration="9.4" data-track-index="2">
+    <div class="win" id="uiWrap"><div id="uiShot"></div></div>
+    <div id="side">
+      <div class="kicker" id="s3-k">WebUI · 本机 8099</div>
+      <div id="askBox"><span id="askText"></span><span id="caret2"></span></div>
+      <div id="answerCard">
+        <div class="role">LUMINA · 本地回答 · 未联网</div>
+        <div class="ans lineMask"><span id="ansLine">唐朝的首都在长安（今陕西省西安市）。</span></div>
+      </div>
+      <div class="small" id="s3-meta">0.8B · Q4_K_M · 8 GB 机器 · 无显卡</div>
+    </div>
+  </section>
 
-      const T = [0, 2.7, 10.1, 15.7, 22.0, 25.8, 29.6, 34.6, 40.0, 44.4, 48.2, 55.0, 60.0];
-      const stages = ["#s1-stage","#s2-stage","#s3-stage","#s4-stage","#s5-stage","#s6-stage",
-                      "#s7-stage","#s8-stage","#s9-stage","#s10-stage","#s11-stage","#s12-stage"];
-      for (let i = 0; i < stages.length; i++) {
-        enter(stages[i], T[i]);
-        if (i + 1 < stages.length) leave(stages[i], T[i + 1]);
-      }
+  <!-- 4 · 检索证据（21.6–30.6） -->
+  <section class="clip" id="s4" data-start="21.6" data-duration="9.0" data-track-index="3">
+    <div id="evi">
+      <div class="kicker" id="s4-k">RAG · 本地检索</div>
+      <div id="bigNum" style="margin-top:26px">0</div>
+      <div class="small" style="margin-top:8px" id="s4-cap">条维基条目，全部离线 · 单次查询 &lt; 60 ms</div>
+      <div id="eviRow">
+        <div class="eviCard"><div class="k">命中 1</div><div class="v">唐朝</div>
+          <div class="u">唐朝（中古汉语：dang）是中国历史上的一个重要朝代，国祚 289 年。</div></div>
+        <div class="eviCard"><div class="k">命中 2</div><div class="v">刘猛（唐朝）</div>
+          <div class="u">唐代官员。检索按标题优先、正文次之，无关段落不进入上下文。</div></div>
+        <div class="eviCard"><div class="k">结果</div><div class="v" style="color:var(--cyan)">长安</div>
+          <div class="u">答案只来自材料；材料没有就说没有。</div></div>
+      </div>
+    </div>
+  </section>
 
-      window.__timelines["main"] = tl;
-      tl.seek(0);
-    </script>
-  </body>
+  <!-- 5 · 界面 + 训练（30.0–40.2） -->
+  <section class="clip" id="s5" data-start="30.0" data-duration="10.2" data-track-index="4">
+    <div class="win" id="setWrap"><div id="setShot"></div></div>
+    <div id="s5label" class="pad" style="position:absolute;left:150px;bottom:110px;width:1200px">
+      <div class="mid" style="font-weight:700">全中文界面 · 一条命令启动</div>
+      <div class="tiny" style="margin-top:14px">双击 exe → 浏览器打开 127.0.0.1:8099 · 36 个工具 · 视觉塔可选</div>
+    </div>
+  </section>
+
+  <!-- 6 · 训练与数字（39.6–47.6） -->
+  <section class="clip" id="s6" data-start="39.6" data-duration="8.0" data-track-index="5">
+    <div id="trainCard">
+      <div class="kicker" id="s6-k">QLoRA · 32K 上下文 · 纯 CPU</div>
+      <div class="mid" style="margin-top:22px;font-weight:700">四轮长上下文训练，一条链路。<span id="s6-sub" class="small" style="display:block;margin-top:10px;color:var(--muted)">8K → 16K → 32K → 检索增强，每轮接着上一轮的适配器。</span></div>
+      <div id="progress">
+        <div id="progressTrack"><div id="progressFill"></div></div>
+        <div id="tick50"></div>
+        <div id="tick50Label">50%</div>
+        <div id="crossAnchor"><div id="cross"></div></div>
+        <div id="crossText">跨过一半</div>
+      </div>
+      <div id="trainLine">data=<span id="dl">0</span>/0098816 &nbsp; loss=<span id="loss">2.93</span> &nbsp; acc=<span id="acc">51.6</span>%</div>
+      <div id="rounds">
+        <div class="rail" id="rail"></div>
+        <div class="node" id="n1" style="left:0"></div><div class="lbl" id="l1" style="left:-14px">R1 · 8K</div>
+        <div class="node" id="n2" style="left:380px"></div><div class="lbl" id="l2" style="left:366px">R2 · 16K</div>
+        <div class="node" id="n3" style="left:760px"></div><div class="lbl" id="l3" style="left:746px">R3 · 32K</div>
+        <div class="node" id="n4" style="left:1140px"></div><div class="lbl" id="l4" style="left:1126px">R4 · RAG</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 · 数字与结尾（47.0–56） -->
+  <section class="clip" id="s7" data-start="47.0" data-duration="4.9" data-track-index="6">
+    <div class="pad" style="position:absolute;left:150px;top:250px;width:1500px">
+      <div class="kicker" id="s7-k">实测 · i5-10400 · 8 GB</div>
+      <div class="big lineMask" style="margin-top:22px"><span id="s7-h">0.76B，也能用。</span></div>
+      <div id="metrics" style="position:relative;left:0;top:46px">
+        <div class="metric"><div class="num"><span id="m1">30</span><small>%</small></div>
+          <div class="cap">GSM8K（四轮后 48%）</div><div class="was">baseline 30%</div></div>
+        <div class="metric"><div class="num"><span id="m2">2.86</span></div>
+          <div class="cap">困惑度（长文降到 2.46）</div><div class="was">val PPL · 62k tokens</div></div>
+        <div class="metric"><div class="num">+<span id="m3">13</span><small>%</small></div>
+          <div class="cap">CPU 解码吞吐（Q4_K 内核预取）</div><div class="was">同进程交错 A/B</div></div>
+        <div class="metric"><div class="num"><span id="m4">14</span></div>
+          <div class="cap">CPU 变体，一份二进制自动匹配</div><div class="was">x64 → sapphirerapids</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="clip" id="s8" data-start="51.9" data-duration="4.1" data-track-index="7">
+    <div id="endWrap">
+      <div class="lineMask" style="overflow:hidden"><span id="wordmark">LUMINA ENGINE</span></div>
+      <div id="endSub">纯 CPU 的本地推理与训练引擎</div>
+      <div id="endLinks">
+        <span><b>GitHub</b>Happy-380/Lumina-Engine</span>
+        <span><b>爱发电</b>afdian.com/a/lumi_380</span>
+        <span><b>Bilibili</b>space.bilibili.com/3546376302496335</span>
+      </div>
+    </div>
+    <div id="footNote">Build 36 · llama.cpp b-10991</div>
+    <div id="buildTag">LUMINA</div>
+  </section>
+
+  <audio id="bgm" src="assets/bgm.wav" class="clip" data-start="0" data-duration="56"></audio>
+</div>
+
+<script>
+  const tl = gsap.timeline({ paused: true });
+  const E = { expo: "expo.out", power: "power3.out", inout: "expo.inOut" };
+
+  /* ---------- 常驻层：整段连续的呼吸与漂移 ---------- */
+  tl.fromTo("#glowA", { x: -60, y: -40, opacity: .55 },
+    { x: 40, y: 30, opacity: .9, duration: 56, ease: "none" }, 0);
+  tl.fromTo("#glowB", { x: 50, y: 40, opacity: .45 },
+    { x: -40, y: -30, opacity: .85, duration: 56, ease: "none" }, 0);
+  tl.fromTo("#grid", { scale: 1.05, opacity: .28, y: 0 },
+    { scale: 1, opacity: .46, y: -60, duration: 56, ease: "none" }, 0);
+  tl.fromTo("#gridFine", { opacity: .10 }, { opacity: .26, duration: 56, ease: "none" }, 0);
+  tl.fromTo("#sweep", { x: 0, opacity: 0 }, { x: 2400, opacity: 1, duration: 56, ease: "power1.inOut" }, 0);
+  /* 进度脊线：全片连续增长，替代“翻页感” */
+  tl.fromTo("#spineFill", { height: 0 }, { height: 1080, duration: 56, ease: "none" }, 0);
+
+  /* ---------- 1 · 开场 ---------- */
+  tl.fromTo("#s1-k", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .7, ease: E.power }, 0.35);
+  tl.fromTo("#s1-a", { yPercent: 110 }, { yPercent: 0, duration: 1.05, ease: E.expo }, 0.75);
+  tl.fromTo("#s1-b", { yPercent: 110 }, { yPercent: 0, duration: 1.05, ease: E.expo }, 1.25);
+  tl.to("#s1-a", { opacity: .35, duration: .8, ease: "power2.inOut" }, 4.4);
+
+  /* ---------- 2 · 终端 ---------- */
+  tl.fromTo("#term", { y: 70, opacity: 0, scale: .97 },
+    { y: 0, opacity: 1, scale: 1, duration: 1.0, ease: E.expo }, 6.2);
+  const termLines = ["#t1", "#t2", "#t3", "#t4", "#t5", "#t6"];
+  termLines.forEach((sel, i) => {
+    tl.fromTo(sel, { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: .34, ease: "power2.out" }, 6.9 + i * .52);
+  });
+  tl.fromTo("#caret", { opacity: 0 }, { opacity: 1, duration: .001 }, 9.9);
+  tl.to("#caret", { opacity: 0, duration: .42, repeat: 7, yoyo: true, ease: "none" }, 9.95);
+  /* 穿屏：终端放大并让位给真实界面（同一画面上的推进，不是翻页） */
+  tl.to("#term", { scale: 2.15, opacity: 0, duration: 1.15, ease: E.inout, transformOrigin: "48% 62%" }, 12.4);
+
+  /* ---------- 3 · WebUI ---------- */
+  tl.fromTo("#uiWrap", { opacity: 0, scale: 1.06 }, { opacity: 1, scale: 1, duration: 1.25, ease: E.expo }, 12.9);
+  tl.fromTo("#uiShot", { y: 0 }, { y: -78, duration: 9.2, ease: "none" }, 13.2);
+  tl.fromTo("#s3-k", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .55, ease: E.power }, 13.6);
+  tl.fromTo("#askBox", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: .6, ease: E.power }, 14.2);
+  tl.fromTo("#caret2", { opacity: 0 }, { opacity: 1, duration: .001 }, 14.9);
+  const ask = "唐朝的首都在哪里？";
+  const askObj = { n: 0 };
+  tl.to(askObj, {
+    n: ask.length, duration: 1.1, ease: "none",
+    onUpdate: () => { document.getElementById("askText").textContent = ask.slice(0, Math.round(askObj.n)); }
+  }, 15.0);
+  tl.to("#caret2", { opacity: 0, duration: .28, repeat: 5, yoyo: true, ease: "none" }, 16.2);
+  tl.fromTo("#answerCard", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .7, ease: E.expo }, 17.4);
+  tl.fromTo("#ansLine", { yPercent: 110 }, { yPercent: 0, duration: .9, ease: E.expo }, 17.8);
+  tl.fromTo("#s3-meta", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: .5 }, 18.4);
+  tl.to("#uiWrap", { scale: 1.04, duration: 4.0, ease: "none" }, 18.4);
+
+  /* ---------- 4 · 检索证据 ---------- */
+  tl.fromTo("#s4-k", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .6, ease: E.power }, 21.8);
+  const num = { v: 0 };
+  tl.fromTo("#bigNum", { opacity: 0 }, { opacity: 1, duration: .5 }, 21.9);
+  tl.to(num, {
+    v: 1721367, duration: 2.6, ease: "power3.out",
+    onUpdate: () => { document.getElementById("bigNum").textContent = Math.round(num.v).toLocaleString("en-US"); }
+  }, 22.0);
+  tl.fromTo("#s4-cap", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: .5 }, 22.6);
+  tl.fromTo(".eviCard", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: .6, stagger: .18, ease: E.power }, 23.4);
+  tl.to("#bigNum", { scale: 1.04, duration: 3.0, ease: "none" }, 24.6);
+
+  /* ---------- 5 · 设置界面（横向遮罩推进，不整页滑） ---------- */
+  tl.fromTo("#setWrap", { opacity: 0, clipPath: "inset(0% 0% 0% 100%)" },
+    { opacity: 1, clipPath: "inset(0% 0% 0% 0%)", duration: 1.15, ease: E.inout }, 30.1);
+  tl.fromTo("#s5label", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: .7, ease: E.power }, 31.1);
+  tl.to("#setWrap", { scale: 1.03, duration: 8.0, ease: "none" }, 31.4);
+  tl.to("#setWrap", { opacity: 0, duration: .8, ease: "power2.inOut" }, 39.4);
+  tl.to("#s5label", { opacity: 0, y: -14, duration: .5 }, 39.5);
+
+  /* ---------- 6 · 训练与四轮 ---------- */
+  tl.fromTo("#s6-k", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .55 }, 39.8);
+  tl.fromTo("#s6-sub", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .55 }, 40.3);
+  tl.fromTo("#progress", { opacity: 0, scaleX: .9, transformOrigin: "left center" },
+    { opacity: 1, scaleX: 1, duration: .6, ease: E.power }, 40.2);
+  const dl = { v: 0 }, meter = { loss: 2.93, acc: 51.6 };
+  tl.to(dl, {
+    v: 63446, duration: 5.4, ease: "power1.in",
+    onUpdate: () => { document.getElementById("dl").textContent = String(Math.round(dl.v)).padStart(7, "0"); }
+  }, 40.4);
+  tl.to(meter, {
+    loss: 1.675, acc: 66.82, duration: 5.4, ease: "power1.in",
+    onUpdate: () => {
+      document.getElementById("loss").textContent = meter.loss.toFixed(3);
+      document.getElementById("acc").textContent = meter.acc.toFixed(1);
+    }
+  }, 40.4);
+  tl.fromTo("#progressFill", { width: "0%" }, { width: "64.2%", duration: 5.4, ease: "power1.in" }, 40.4);
+  /* 50% 冲破：刻度亮起、圆环弹出、短促 punch-in，再回落 */
+  tl.fromTo("#tick50", { opacity: 0, scaleY: .2 }, { opacity: 1, scaleY: 1, duration: .45, ease: E.power }, 40.9);
+  tl.fromTo("#tick50Label", { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: .4 }, 41.0);
+  tl.fromTo("#cross", { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: .34, ease: "back.out(3)" }, 45.14);
+  tl.to("#cross", { scale: 2.6, opacity: 0, duration: .55, ease: E.power }, 45.4);
+  tl.fromTo("#crossText", { opacity: 0, x: -8 }, { opacity: 1, x: 0, duration: .3 }, 45.3);
+  tl.to("#crossText", { opacity: 0, duration: .5 }, 46.3);
+  tl.to("#trainCard", { scale: 1.045, duration: .55, ease: E.power, transformOrigin: "50% 62%" }, 45.12);
+  tl.to("#trainCard", { scale: 1, duration: .9, ease: "power2.inOut" }, 45.72);
+  tl.fromTo("#rail", { width: 0 }, { width: 1160, duration: 2.2, ease: E.inout }, 40.8);
+  ["#n1", "#n2", "#n3", "#n4"].forEach((sel, i) => {
+    tl.fromTo(sel, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(2.2)" }, 40.9 + i * .5);
+    tl.to(sel, { backgroundColor: i === 3 ? "rgba(200,166,255,.9)" : "rgba(103,212,255,.75)",
+      borderColor: "rgba(200,230,255,.9)", duration: .3 }, 41.1 + i * .5);
+  });
+  ["#l1", "#l2", "#l3", "#l4"].forEach((sel, i) => {
+    tl.fromTo(sel, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .35 }, 41.1 + i * .5);
+  });
+
+  /* ---------- 7 · 数字 ---------- */
+  tl.fromTo("#s7-k", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .5 }, 47.2);
+  tl.fromTo("#s7-h", { yPercent: 110 }, { yPercent: 0, duration: .95, ease: E.expo }, 47.4);
+  const m1 = { v: 30 }, m2 = { v: 2.86 }, m3 = { v: 0 }, m4 = { v: 0 };
+  tl.to(m1, { v: 48, duration: 2.0, ease: E.power, onUpdate: () => { document.getElementById("m1").textContent = Math.round(m1.v); } }, 48.2);
+  tl.to(m2, { v: 2.46, duration: 2.0, ease: E.power, onUpdate: () => { document.getElementById("m2").textContent = m2.v.toFixed(2); } }, 48.3);
+  tl.to(m3, { v: 13, duration: 1.6, ease: E.power, onUpdate: () => { document.getElementById("m3").textContent = Math.round(m3.v); } }, 48.4);
+  tl.to(m4, { v: 14, duration: 1.6, ease: E.power, onUpdate: () => { document.getElementById("m4").textContent = Math.round(m4.v); } }, 48.5);
+  tl.fromTo(".metric", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: .5, stagger: .12 }, 48.2);
+
+  /* ---------- 8 · 结尾：字标用遮罩“擦”出来，而不是淡入 ---------- */
+  /* 白闪：与字标擦出同一帧起跳，闪一下把画面“点亮” */
+  tl.fromTo("#flash", { x: 0, opacity: 0 }, { opacity: 1, duration: .12, ease: "none" }, 53.1);
+  tl.to("#flash", { x: 2500, duration: .62, ease: "power2.inOut" }, 53.12);
+  tl.to("#flash", { opacity: 0, duration: .18 }, 53.55);
+  tl.fromTo("#wordmark", { clipPath: "inset(0% 100% 0% 0%)", scale: .985 },
+    { clipPath: "inset(0% 0% 0% 0%)", scale: 1, duration: 1.0, ease: E.inout, transformOrigin: "50% 60%" }, 52.15);
+  tl.fromTo("#endSub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .7, ease: E.power }, 52.6);
+  tl.fromTo("#endLinks", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: .7, ease: E.power }, 53.05);
+  tl.fromTo("#footNote", { opacity: 0 }, { opacity: 1, duration: .6 }, 53.7);
+  tl.fromTo("#buildTag", { opacity: 0 }, { opacity: 1, duration: .6 }, 53.85);
+  tl.to("#wordmark", { scale: 1.015, duration: 2.8, ease: "none" }, 52.7);
+
+  window.__timelines["main"] = tl;
+  tl.seek(0);
+</script>
+</body>
 </html>

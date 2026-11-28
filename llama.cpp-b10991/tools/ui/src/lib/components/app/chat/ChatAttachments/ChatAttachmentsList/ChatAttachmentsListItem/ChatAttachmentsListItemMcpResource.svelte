@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { AlertCircle, Loader2 } from '@lucide/svelte';
 	import { X } from '@lucide/svelte';
 	import { ActionIcon } from '$lib/components/app';
@@ -63,7 +64,7 @@
 					iconSize="h-2 w-2"
 					onclick={() => onRemove?.(attachment.id)}
 					stopPropagationOnClick
-					tooltip="Remove"
+					tooltip={t('Remove')}
 				/>
 			{/if}
 		</button>

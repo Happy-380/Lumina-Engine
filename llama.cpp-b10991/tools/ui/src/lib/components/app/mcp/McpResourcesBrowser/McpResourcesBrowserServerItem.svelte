@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import {
 		buildResourceTree,
 		countTreeResources,
@@ -188,7 +189,7 @@
 					Error: {serverRes.error}
 				</div>
 			{:else if !hasContent}
-				<div class="py-1 text-xs text-muted-foreground">No resources</div>
+				<div class="py-1 text-xs text-muted-foreground">{t('No resources')}</div>
 			{:else}
 				{#if hasResources}
 					{#each sortTreeChildren( [...resourceTree.children.values()] ) as child (child.resource?.uri || `${serverName}:${child.name}`)}
@@ -203,9 +204,7 @@
 
 					<div
 						class="py-0.5 text-[11px] font-medium tracking-wide text-muted-foreground/70 uppercase"
-					>
-						Templates
-					</div>
+					>{t('Templates')}</div>
 
 					{#each templateInfos as template (template.uriTemplate)}
 						<button

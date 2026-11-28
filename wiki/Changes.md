@@ -1,4 +1,82 @@
-## 0. PrismML `prism.hadamard.*` 权重旋转支持（Build 33）
+## 0. 原生 C++ 桌面 MCP 工具（Build 37）
+
+- **新目录** `tools/mcp-win/`：`mcp-win.h` / `mcp-win.cpp` / `main.cpp` / `CMakeLists.txt`，
+  18 个工具全部用 Win32 + GDI+ 实现（截屏、窗口枚举/前置、启动程序、鼠标点击/移动/滚轮、
+  Unicode 输入、组合键、剪贴板、PowerShell/cmd、文件读写、目录、进程、等待、系统信息）。
+- **一份实现三个入口**：静态库 `mcp-win` 同时被 `Lumina-Engine-winmcp.exe`（stdio MCP 服务器）与
+  `Lumina-Engine-server` 链接；`--win-tools` 时服务器**进程内**注册为 `win_*` 工具（`GET /tools`），
+  另开 `POST /mcp`（streamable HTTP JSON-RPC，通知返回 202 空体），WebUI 的 MCP 面板据此出现
+  「内置 Windows 工具」卡片（数据来自 `/props.win_tools`）。
+- **权限默认值**：关机/重启/系统设置/注册表/服务/账号类命令与 `%WINDIR%` 下写入一律拒绝
+  （`--win-tools-dangerous` 才放行）；`--no-win-tools-input` 关闭合成鼠标键盘；
+  `--win-tools-dry-run` 只记录；`--win-tools-log PATH` 记录每次调用；单次输出上限 256 KB。
+- **跨平台**：非 Windows 构建提供 POSIX 子集（shell/文件/目录/进程/等待/系统信息），
+  工具目录自动隐藏 Windows 专属项。
+- **验证**：`--selftest` 6 工具 0 失败；stdio 与 `/mcp` 走同一分发（18 工具、PNG 截图、危险命令被拒）；
+  `bench/test_mcp_win.py` 在 Qwen3.5-0.8B（Q4_K_M + mmproj-f16 + stage5 LoRA）上跑通
+  「问句 → 工具调用 → 真实结果 → 中文回答」全链路。
+- **版本**：`LLAMA_BUILD_NUMBER` 36 → 37，`rpc-server.cpp` 的 `LUMINA_RPC_BUILD_NUMBER` 同步。
+
+---
+
+## 0.1. WebUI 多语言 + 图标缓存穿透 + logo 尺寸（Build 36）
+
+- **i18n**：新增 `src/lib/i18n/index.ts`，键就是英文原文，值是该原文的中文；未收录的原样返回英文（漏翻只会
+  露出英文，不会白屏）。语言选择顺序：`?lang=zh|en` → `localStorage('lumina-locale')` →
+  `navigator.language`，**中文系统自动用中文**。
+- **接入范围**：设置面板 67 个 `label`、61 段 `help`、7 个分区标题；侧边栏 tooltip（新对话/搜索/设置/收起导航）、
+  标签页文案（`NEW_CHAT_LABEL` / `UNNAMED_CHAT_LABEL`）、会话列表标题「最近对话」、搜索框「搜索对话…」。
+- **图标缓存**：`favicon.ico` / `favicon.svg` / `apple-touch-icon` 的链接加 `?v=36`（生成器早已把文件换成新图，
+  浏览器一直用强缓存）。
+- **尺寸**：侧边栏 logo `h-4.5 w-4.5` → `h-7 w-7`（1rem → 1.75rem），收起按钮图标保持原尺寸。
+
+---
+
+## 0.2. 品牌替换（logo/9.png）+ 内置 WebUI 中文界面（Build 35）
+
+- **资产**：`logo/9.png` 圆形抠图（圆心 (768.5,768.5)、r=566、4× 超采样 + 1.2px 羽化，圆外近白像素按距离
+  衰减 alpha），右下角"豆包 AI 生成"水印落在圆外 → alpha 为 0；紧贴裁切后导出 1024/512/256/128/64/32 PNG
+  与多尺寸 ICO。
+- **所有 exe 的图标**：`common/lumina-logo.ico` + 顶层 `CMakeLists.txt` 的 `enable_language(RC OPTIONAL)`，
+  并递归收集全部可执行目标 `target_sources(lumina-icon.rc)` → 21 个目标都内嵌图标（不是字符/矢量重绘，
+  用的是同一张位图）。
+- **WebUI**：`src/lib/assets/logo.svg` 与 `favicon*.svg` 改为**内嵌 PNG 的 SVG**
+  （`<image xlink:href="data:image/png;base64,…">`），于是侧边栏 logo、加载页、favicon、PWA 图标、
+  apple-touch、maskable、splash 全部换成同一张图；`pwa-assets-generator` 重新生成全部尺寸。
+- **标题与中文**：`APP_NAME` → `Lumina 引擎`（首页/会话页/错误页共用）、搜索页 `搜索 · Lumina 引擎`、
+  `<html lang="zh-CN">`，主界面文案中文化（新对话 / 搜索 / 设置 / 还没有对话 / 你好 / 输入消息…）。
+- **内置 UI**：`configure-clang.bat` / `configure-release.bat` 加
+  `-DLLAMA_BUILD_UI=ON -DLLAMA_USE_PREBUILT_UI=OFF`（用本地 `tools/ui/dist`，不下载 HF 预编译包），
+  `Lumina-Engine-server` 打开 `http://127.0.0.1:8099/` 即为新界面。
+
+---
+
+## 0.3. 训练器整段渲染：system / 工具结果对话可训（Build 34）
+
+训练器原先逐条消息渲染（为了标出 assistant span）。Qwen3.5 的模板在"到目前为止没有任何 user 提问"时抛
+`No user query found in messages`，于是**首条是 `system` 的对话被整份丢弃**，`<tool_response>` 开头的
+工具结果对话也一样 —— 任何"系统提示 + 工具清单"的训练数据都进不来。
+
+Build 34 在 `--no-mask-history`（本项目所有训练都在用）路径上改成**整段渲染一次**：该模式下每个 token
+都可训练，本来就不需要逐条 span。`mask_history` 老路径保持原样（Build 29 已证明它本身有问题）。
+
+```cpp
+// tools/lumina-train/lumina-train.cpp
+if (!params.mask_history) {
+    common_chat_templates_inputs inputs;
+    inputs.messages = msgs; inputs.add_generation_prompt = false; inputs.use_jinja = true;
+    text = common_chat_templates_apply(tmpls.get(), inputs).prompt;
+    lumina_append(out, common_tokenize(ctx, text, false, true), /*trainable=*/true);
+    continue;
+}
+```
+
+验证：新数据集（system + `<tool_response>`）**7,410 条 / 6,375,371 tokens / 0 skipped**；
+老数据集的数值**逐位不变**（适配器 SHA-256 仍为 `04690bf8…69bd72`，loss 序列相同）。
+
+---
+
+## 0.4. PrismML `prism.hadamard.*` 权重旋转支持（Build 33）
 
 PrismML 的三元模型（如 `Ternary-Bonsai-2-2B-Q2_0.gguf`，`qwen35` 架构 + `Q2_0` 三元量化）在 GGUF 里
 带了一组 `prism.hadamard.*` 元数据：**每个量化权重都是“旋转后”存的**，
@@ -52,7 +130,7 @@ CLI `Hello` → 连贯的思考段落）；mmproj 把 768px 图编成 256 个视
 
 ---
 
-## 0.1 训练进度条去掉 `tok/s`（Build 32）
+## 0.5. 训练进度条去掉 `tok/s`（Build 32）
 
 Build 27 在训练进度条末尾加了实时吞吐 `%5.1f tok/s`，但它是**整趟累计平均值**：开头读盘 / 建缓存会把均值
 永久压低；分子还把**全掩码 prompt 微批**（`loss=0`，一次 ubatch 只出 1 行 loss）的 token 算进去；
@@ -80,7 +158,7 @@ train: [███████▉] data=0000008/0000008 loss=1.94035±0.22760 acc
 
 ---
 
-## 0.2 CPU Q4_K GEMV 软件预取（Build 31）
+## 0.6. CPU Q4_K GEMV 软件预取（Build 31）
 
 纯 CPU 单 token 生成的时间几乎全在 `ggml_gemv_q4_K_8x8_q8_K`（repack 后的 Q4_K 解码内核）上。
 本机实测该内核单线程只有 6.0–7.5 GB/s，而同一线程纯流式读上限是 11.6–13.1 GB/s —— 说明瓶颈是
@@ -109,7 +187,7 @@ cache line）整块 `_mm_prefetch` 进 L1。**不要加 `if (b + 2 < nb)` 边界
 正确性：改后内核输出与改前 **逐位相同**（`memcmp`）；真实引擎贪心解码（`--temp 0`）生成文本与
 Build 30 完全一致；7 个实验变体对独立标量参考 `max_abs_err = 4.8e-07`（容差 2.9e-06）。
 
-## 0.3 CLI 多轮对话修复（Build 30）
+## 0.7. CLI 多轮对话修复（Build 30）
 
 MoE 模型对话时第二轮及之后只回 `None`：CLI 每轮无条件把 assistant 消息（content 可能为空串）追加进
 历史，一旦某轮没有可见输出，这条空 assistant 轮就永久留在历史里，后续请求变成
@@ -125,7 +203,7 @@ MoE 模型对话时第二轮及之后只回 `None`：CLI 每轮无条件把 assi
 实测：`printf '你好\n1+1=?\n' | cli` 在 Build 29 下会持续输出 `> `（300 s / 1,483,183 行），
 Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 
-## 0.4 `--mask-history` 训练路径问题 + 归一化口径（Build 29）
+## 0.8. `--mask-history` 训练路径问题 + 归一化口径（Build 29）
 
 实测：同一 token 流、`-c 4096`，`--mask-history` 的每批 loss ≈ 11.9，`--no-mask-history` ≈ 1.47
 （各跑两次逐位一致；标签核对无误；推理侧同文本 PPL 2.03）。**训练请改用 `--no-mask-history`。**
@@ -137,7 +215,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 | `tools/lumina-train/lumina-train.cpp` | 修改 | 提示 `--mask-history` 的路径问题与推荐配置 |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | 修改 | Build 28 → 29 |
 
-## 0.5 训练 loss 显示口径说明（Build 28）
+## 0.9. 训练 loss 显示口径说明（Build 28）
 
 进度条 loss 是累计均值；CE 核按全部行求均值，而 `ggml_opt_result_loss()` 的补偿项
 `ndata/nlabeled` 用「数据集点数 / 已标注行数」（单位不一致）→ 已标注行很少时读数被放大约 8 倍
@@ -149,7 +227,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 | `tools/lumina-train/lumina-train.cpp` | 修改 | 删除 `-c > 2048` 告警（结论有误）；新增 `--mask-history` 口径说明 |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | 修改 | Build 27 → 28 |
 
-## 0.6 训练数据集磁盘流式落盘（Build 27）
+## 0.10. 训练数据集磁盘流式落盘（Build 27）
 
 `Lumina-Engine-train` 加载 `--dataset` 时，旧实现把整份语料追加进两个 `std::vector`
 （`int32` token ids + `uint8` 可训练掩码 = **5 B/token**），加载完成后才序列化成临时文件再 mmap。
@@ -170,7 +248,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 | Build 26 | 2074 MB | 29282 rec / 300,021,789 tok / 278,340 datapoints |
 | Build 27 | **645 MB** | 完全相同 |
 
-## 0.7 训练梯度累加器修复（Build 26）
+## 0.11. 训练梯度累加器修复（Build 26）
 
 `llama-finetune` / `llama_opt_epoch()` 路径（`Lumina-Engine-train`）在
 `n_batch / n_ubatch > 1` 时，旧代码的梯度累加器从未清零：每个优化器步实际应用的是
@@ -188,7 +266,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 
 ---
 
-## 0.8 控制台统一启动画面（Build 24）
+## 0.12. 控制台统一启动画面（Build 24）
 
 所有控制台工具启动时打印同一套 Lumina-Engine 启动画面（ASCII logo + Build 号 + 项目链接）：
 

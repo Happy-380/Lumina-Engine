@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { fly } from 'svelte/transition';
@@ -52,7 +53,7 @@
 		onfocus={onFocus}
 		oninput={(e) => onInput(e.currentTarget.value)}
 		onkeydown={onKeydown}
-		placeholder="Enter {name}"
+		placeholder="输入 {name}"
 		type="text"
 		{value}
 	/>

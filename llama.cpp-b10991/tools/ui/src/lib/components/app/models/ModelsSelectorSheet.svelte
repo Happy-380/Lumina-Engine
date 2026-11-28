@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import ModelLoadHighlight from './ModelLoadHighlight.svelte';
 	import { ChevronDown, Loader2, Package } from '@lucide/svelte';
 	import {
@@ -58,11 +59,9 @@
 <div class={['relative inline-flex flex-col items-end gap-1', className]}>
 	{#if ms.loading && ms.options.length === 0 && ms.isRouter}
 		<div class="flex items-center gap-2 text-xs text-muted-foreground">
-			<Loader2 class="h-3.5 w-3.5 animate-spin" />
-			Loading models…
-		</div>
+			<Loader2 class="h-3.5 w-3.5 animate-spin" />{t('Loading models…')}</div>
 	{:else if ms.options.length === 0 && ms.isRouter}
-		<p class="text-xs text-muted-foreground">No models available.</p>
+		<p class="text-xs text-muted-foreground">{t('No models available.')}</p>
 	{:else}
 		{@const selectedOption = ms.getDisplayOption()}
 		{@const triggerModel = selectedOption?.model}
@@ -98,7 +97,7 @@
 				<Package class="h-3.5 w-3.5 shrink-0" />
 
 				{#if !selectedOption}
-					<span class="min-w-0 font-medium">Select model</span>
+					<span class="min-w-0 font-medium">{t('Select model')}</span>
 				{:else}
 					<ModelId
 						class="text-xs"
@@ -123,18 +122,16 @@
 			<Sheet.Root bind:open={sheetOpen} onOpenChange={handleSheetOpenChange}>
 				<Sheet.Content class="max-h-[85vh] gap-1" side="bottom">
 					<Sheet.Header>
-						<Sheet.Title>Select Model</Sheet.Title>
+						<Sheet.Title>{t('Select Model')}</Sheet.Title>
 
-						<Sheet.Description class="sr-only">
-							Choose a model to use for the conversation
-						</Sheet.Description>
+						<Sheet.Description class="sr-only">{t('Choose a model to use for the conversation')}</Sheet.Description>
 					</Sheet.Header>
 
 					<div class="flex flex-col gap-1 pb-4">
 						<div class="mb-3 px-4">
 							<SearchInput
 								onInput={(v) => ms.setSearchTerm(v)}
-								placeholder="Search models..."
+								placeholder={t('Search models...')}
 								value={ms.searchTerm}
 							/>
 						</div>
@@ -157,7 +154,7 @@
 							{/if}
 
 							{#if ms.filteredOptions.length === 0}
-								<p class="px-3 py-3 text-center text-sm text-muted-foreground">No models found.</p>
+								<p class="px-3 py-3 text-center text-sm text-muted-foreground">{t('No models found.')}</p>
 							{/if}
 
 							<ModelsSelectorList

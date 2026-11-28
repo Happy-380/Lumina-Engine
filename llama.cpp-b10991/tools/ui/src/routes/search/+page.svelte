@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -72,7 +73,7 @@
 </script>
 
 <svelte:head>
-	<title>Search · llama.cpp</title>
+	<title>搜索 · Lumina 引擎</title>
 </svelte:head>
 
 <div class="fixed top-0 z-10 left-0 right-0 p-2">
@@ -81,7 +82,7 @@
 		bind:value={searchQuery}
 		autofocus
 		onClose={handleBack}
-		placeholder="Search conversations..."
+		placeholder={t('Search conversations...')}
 	/>
 </div>
 

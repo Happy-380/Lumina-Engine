@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SearchInput } from '$lib/components/app';
+	import { t } from '$lib/i18n';
 
 	interface Props {
 		value?: string;
@@ -11,7 +12,7 @@
 	let {
 		class: className,
 		onInput,
-		placeholder = 'Search conversations...',
+		placeholder = t('Search conversations...'),
 		value = $bindable('')
 	}: Props = $props();
 </script>

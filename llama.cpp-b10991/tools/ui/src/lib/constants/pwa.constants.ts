@@ -300,6 +300,12 @@ export const SPLASH_LINK = {
 import type { SvelteKitPWAOptions } from '@vite-pwa/sveltekit';
 
 export const SVELTEKIT_PWA_OPTIONS: SvelteKitPWAOptions = {
+	// Lumina: WebUI 由本地 server 提供，Service Worker 只会在升级后继续用旧缓存
+	// （实测：换 bundle 后旧 SW 仍 precache 旧 index.html/bundle → 整页白屏）。
+	// selfDestroying 会生成一个"自我注销 + 清空 caches + 重载页面"的 sw.js，
+	// 旧的 SW 下一次更新时就把自己干掉，之后完全走网络。
+	selfDestroying: true,
+
 	devOptions: {
 		enabled: true,
 		suppressWarnings: true

@@ -101,7 +101,7 @@
 		onUploadedFileRemove,
 		onUploadedFilesChange,
 		onValueChange,
-		placeholder = 'Type a message...',
+		placeholder = '输入消息…',
 		showAddButton = true,
 		showModelSelector = true,
 		uploadedFiles = $bindable([]),

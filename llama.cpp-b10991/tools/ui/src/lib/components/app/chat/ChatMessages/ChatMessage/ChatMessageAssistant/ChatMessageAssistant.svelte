@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import {
 		ChatMessageActionIcons,
 		ChatMessageAgenticContent,
@@ -133,7 +134,7 @@
 	style:--last-user-message-height={lastUserMessageHeight > 0
 		? `${lastUserMessageHeight}px`
 		: undefined}
-	aria-label="Assistant message with actions"
+	aria-label={t('Assistant message with actions')}
 	class="chat-message-assistant text-md group w-full leading-7.5 {className}"
 	role="group"
 >

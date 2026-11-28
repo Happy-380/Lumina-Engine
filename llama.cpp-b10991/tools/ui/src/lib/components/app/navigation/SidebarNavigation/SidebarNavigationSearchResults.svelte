@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import SidebarNavigationConversationItem from './SidebarNavigationConversationItem.svelte';
 	import { buildConversationTree } from '$lib/utils';
 
@@ -48,9 +49,7 @@
 	{#if showHeader}
 		<div
 			class="text-muted-foreground flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium"
-		>
-			Search results
-		</div>
+		>{t('Search results')}</div>
 	{/if}
 
 	<div class="min-h-0 flex-1 overflow-y-auto">

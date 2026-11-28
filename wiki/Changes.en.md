@@ -1,4 +1,91 @@
-## 0. PrismML `prism.hadamard.*` weight rotation (Build 33)
+## 0. Native C++ desktop MCP tools (Build 37)
+
+- **New tree** `tools/mcp-win/`: `mcp-win.h` / `mcp-win.cpp` / `main.cpp` / `CMakeLists.txt` with 18 tools
+  implemented on Win32 + GDI+ (screen capture, window enumeration/activation, app launch, click/move/scroll,
+  Unicode typing, key combos, clipboard, PowerShell/cmd, file read/write, directory listing, processes,
+  wait, system info).
+- **One implementation, three entry points**: the static `mcp-win` library is linked into
+  `Lumina-Engine-winmcp.exe` (a stdio MCP server) and into `Lumina-Engine-server`; `--win-tools` registers the
+  tools **in-process** as `win_*` (`GET /tools`), and `POST /mcp` serves the same dispatch over streamable
+  HTTP JSON-RPC (notifications answer 202 with an empty body). The WebUI MCP panel renders a
+  "Built-in Windows tools" card from `/props.win_tools`.
+- **Permission defaults**: power state, system settings, registry, service and account changes plus writes
+  under `%WINDIR%` are refused unless `--win-tools-dangerous` is given; `--no-win-tools-input` disables
+  synthetic mouse/keyboard input; `--win-tools-dry-run` only reports; `--win-tools-log PATH` logs every call;
+  a single tool result is capped at 256 KB.
+- **Cross-platform**: non-Windows builds expose a POSIX subset (shell/files/dirs/processes/wait/system info)
+  and the catalog hides the Windows-only tools.
+- **Verification**: `--selftest` (6 read-only tools, 0 failures); stdio and `/mcp` share one dispatch
+  (18 tools, PNG screenshots, dangerous commands refused); `bench/test_mcp_win.py` runs the full chain
+  ("question -> tool call -> real result -> answer") with Qwen3.5-0.8B (Q4_K_M + mmproj-f16 + stage5 LoRA).
+- **Version**: `LLAMA_BUILD_NUMBER` 36 -> 37 (and `LUMINA_RPC_BUILD_NUMBER` in `rpc-server.cpp`).
+
+---
+
+## 0.1. WebUI i18n + favicon cache-busting + bigger logo (Build 36)
+
+- **i18n**: new `src/lib/i18n/index.ts` — the key *is* the English source string and the value is its Chinese
+  translation; unknown strings fall through to English (a missing translation never breaks the UI). Locale is
+  resolved as `?lang=zh|en` → `localStorage('lumina-locale')` → `navigator.language`, so a Chinese system gets
+  Chinese automatically.
+- **Coverage**: 67 settings `label`s, 61 `help` blocks, 7 section titles, sidebar tooltips
+  (new chat / search / settings / collapse), tab labels (`NEW_CHAT_LABEL`, `UNNAMED_CHAT_LABEL`), the
+  "Recent conversations" heading and the search placeholder.
+- **Favicon cache**: the `favicon.ico` / `favicon.svg` / `apple-touch-icon` links now carry `?v=36` (the files had
+  already been regenerated from the new logo; browsers were serving them from a hard cache).
+- **Size**: sidebar logo `h-4.5 w-4.5` → `h-7 w-7` (1rem → 1.75rem); the collapse button icon stays as before.
+
+---
+
+## 0.2. Branding: logo/9.png everywhere + embedded Chinese WebUI (Build 35)
+
+- **Assets**: `logo/9.png` is cut out on a circle (center (768.5,768.5), r=566, 4x supersampling, 1.2 px
+  feather, near-white pixels in the outer ring attenuate alpha), which also removes the "Doubao AI" watermark
+  in the bottom-right corner (it lies outside the circle, so its alpha is 0). The result is cropped tight and
+  exported as 1024/512/256/128/64/32 PNG plus a multi-size ICO.
+- **Icons of every executable**: `common/lumina-logo.ico` plus `enable_language(RC OPTIONAL)` in the top-level
+  `CMakeLists.txt`; all executable targets get `target_sources(lumina-icon.rc)` via a recursive directory walk,
+  so **21 targets** embed the same bitmap (no character art, no vector redraw).
+- **WebUI**: `src/lib/assets/logo.svg` and `favicon*.svg` now wrap the actual PNG
+  (`<image xlink:href="data:image/png;base64,…">`), so the sidebar logo, loading screen, favicon, PWA icons,
+  apple-touch, maskable icon and splash images all use the same picture; `pwa-assets-generator` regenerates
+  every size.
+- **Title and Chinese**: `APP_NAME` → `Lumina 引擎` (home/chat/error pages), search page title
+  `搜索 · Lumina 引擎`, `<html lang="zh-CN">`, and the main UI strings are translated to Chinese.
+- **Embedded UI**: `configure-clang.bat` / `configure-release.bat` pass
+  `-DLLAMA_BUILD_UI=ON -DLLAMA_USE_PREBUILT_UI=OFF` (local `tools/ui/dist`, no Hugging Face download), so
+  `Lumina-Engine-server` serves the new UI at `http://127.0.0.1:8099/`.
+
+---
+
+## 0.3. Whole-conversation rendering: system / tool-result chats are trainable (Build 34)
+
+The trainer used to render message by message (to mark the assistant spans). Qwen3.5's template raises
+`No user query found in messages` when there has been no user turn yet, so **any conversation whose first
+message is `system` was dropped entirely** — and so was anything starting with a `<tool_response>` tool
+result. In practice no "system prompt + tool list" data could be trained.
+
+Build 34 switches the `--no-mask-history` path (used by every training run here) to **render the whole
+conversation once**: in that mode every token is trainable, so per-message spans are unnecessary. The
+`mask_history` path is untouched (Build 29 showed it is broken anyway).
+
+```cpp
+// tools/lumina-train/lumina-train.cpp
+if (!params.mask_history) {
+    common_chat_templates_inputs inputs;
+    inputs.messages = msgs; inputs.add_generation_prompt = false; inputs.use_jinja = true;
+    text = common_chat_templates_apply(tmpls.get(), inputs).prompt;
+    lumina_append(out, common_tokenize(ctx, text, false, true), /*trainable=*/true);
+    continue;
+}
+```
+
+Verified: data with system + `<tool_response>` loads **7,410 records / 6,375,371 tokens / 0 skipped**;
+older data sets are **bit-identical** (adapter SHA-256 still `04690bf8…69bd72`, same loss sequence).
+
+---
+
+## 0.4. PrismML `prism.hadamard.*` weight rotation (Build 33)
 
 PrismML's ternary models (e.g. `Ternary-Bonsai-2-2B-Q2_0.gguf`, `qwen35` architecture + `Q2_0` ternary
 quantization) ship a `prism.hadamard.*` metadata block: **every quantized weight is stored rotated**,
@@ -57,7 +144,7 @@ Details in `HANDOFF.md` § Build 33.
 
 ---
 
-## 0.1 Training progress bar loses `tok/s` (Build 32)
+## 0.5. Training progress bar loses `tok/s` (Build 32)
 
 Build 27 appended a live throughput field `%5.1f tok/s` to the training progress line. It was a
 **cumulative average over the whole pass**: the first micro-batches spend their time on disk reads and
@@ -90,7 +177,7 @@ only the `GGML_TYPE_Q1_0` + AVX2 path; on top of that there is the Q4_K decode-k
 
 ---
 
-## 0.2 Q4_K GEMV software prefetch (Build 31)
+## 0.6. Q4_K GEMV software prefetch (Build 31)
 
 CPU single-token generation spends almost all of its time in `ggml_gemv_q4_K_8x8_q8_K` (the repacked
 Q4_K decode kernel). On this machine that kernel only reaches 6.0-7.5 GB/s per thread while a plain
@@ -123,7 +210,7 @@ Correctness: the patched kernel produces **bit-identical** output to the previou
 greedy decoding (`--temp 0`) of the real engine yields exactly the same text as Build 30; all 7
 experimental variants match an independent scalar reference (`max_abs_err = 4.8e-07`, tolerance 2.9e-06).
 
-## 0.3 CLI multi-turn fix (Build 30)
+## 0.7. CLI multi-turn fix (Build 30)
 
 MoE chat answered `None` from the 2nd turn on: the CLI unconditionally appended the assistant message
 (possibly an empty string) to its history, so a turn that produced no visible output left a dangling
@@ -140,7 +227,7 @@ strict MoE chat templates made the model emit a placeholder token for good. Also
 Measured: `printf '你好\n1+1=?\n' | cli` produced an endless `> ` stream on Build 29
 (1,483,183 lines in 300 s) and exits normally with `Exiting...` (37 lines, exit 0) on Build 30.
 
-## 0.4 `--mask-history` training-path issue + normalisation (Build 29)
+## 0.8. `--mask-history` training-path issue + normalisation (Build 29)
 
 Measured: same token stream, `-c 4096`, per-batch loss ~11.9 with `--mask-history` vs ~1.47 with
 `--no-mask-history` (two runs each, bit-identical; labels verified correct; inference PPL of the same
@@ -153,7 +240,7 @@ text is 2.03). **Train with `--no-mask-history`.**
 | `tools/lumina-train/lumina-train.cpp` | modified | note about the `--mask-history` path and the recommended configuration |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | modified | Build 28 -> 29 |
 
-## 0.5 Training-loss reporting note (Build 28)
+## 0.9. Training-loss reporting note (Build 28)
 
 The progress-bar loss is a cumulative mean; the CE kernel averages over all rows while
 `ggml_opt_result_loss()` compensates with `ndata/nlabeled` (dataset points vs labelled rows - different
@@ -166,7 +253,7 @@ judge progress with `--dataset-val`.
 | `tools/lumina-train/lumina-train.cpp` | modified | removed the incorrect `-c > 2048` warning; added the `--mask-history` note |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | modified | Build 27 -> 28 |
 
-## 0.6 Disk-backed training dataset (Build 27)
+## 0.10. Disk-backed training dataset (Build 27)
 
 The trainer used to accumulate the entire dataset in two `std::vector`s
 (`int32` token ids + `uint8` trainability mask = **5 bytes per token**) and only then serialise it
@@ -189,7 +276,7 @@ byte-identical data:
 | Build 26 | 2074 MB | 29282 rec / 300,021,789 tok / 278,340 datapoints |
 | Build 27 | **645 MB** | identical |
 
-## 0.7 Training gradient-accumulator fix (Build 26)
+## 0.11. Training gradient-accumulator fix (Build 26)
 
 For the `llama-finetune` / `llama_opt_epoch()` path (`Lumina-Engine-train`) with
 `n_batch / n_ubatch > 1`, the old code never cleared the gradient accumulators: every optimizer
@@ -209,7 +296,7 @@ grew without bound and the loss climbed (approximately linearly).
 
 ---
 
-## 0.8 Unified console startup screen (Build 24)
+## 0.12. Unified console startup screen (Build 24)
 
 Every console tool now prints the same Lumina-Engine startup screen (ASCII logo + build number +
 project links):

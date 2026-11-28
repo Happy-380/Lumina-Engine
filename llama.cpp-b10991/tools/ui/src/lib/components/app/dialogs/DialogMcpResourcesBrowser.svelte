@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Braces, FolderOpen, Loader2, Plus } from '@lucide/svelte';
 	import {
 		McpResourcePreview,
@@ -257,7 +258,7 @@
 			<Dialog.Title class="flex items-center gap-2">
 				<FolderOpen class="h-5 w-5" />
 
-				<span>MCP Resources</span>
+				<span>{t('MCP Resources')}</span>
 
 				{#if totalCount > 0}
 					<span class="text-sm font-normal text-muted-foreground">({totalCount})</span>
@@ -318,9 +319,7 @@
 									}}
 									size="sm"
 									variant="outline"
-								>
-									Try again
-								</Button>
+								>{t('Try again')}</Button>
 							</div>
 						{:else}
 							<McpResourceTemplateForm
@@ -354,15 +353,13 @@
 						{/each}
 					</div>
 				{:else}
-					<div class="flex h-full items-center justify-center text-sm text-muted-foreground">
-						Select a resource to preview
-					</div>
+					<div class="flex h-full items-center justify-center text-sm text-muted-foreground">{t('Select a resource to preview')}</div>
 				{/if}
 			</div>
 		</div>
 
 		<Dialog.Footer class="border-t border-border/30 px-6 py-4">
-			<Button onclick={() => handleOpenChange(false)} variant="outline">Cancel</Button>
+			<Button onclick={() => handleOpenChange(false)} variant="outline">{t('Cancel')}</Button>
 
 			{#if hasTemplateResult}
 				<Button disabled={isAttaching} onclick={handleAttachTemplateResource}>

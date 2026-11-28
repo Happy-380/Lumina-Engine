@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import {
 		ChatMessageActionIcons,
 		ChatMessageEditForm,
@@ -21,7 +22,7 @@
 </script>
 
 <div
-	aria-label="MCP Prompt message with actions"
+	aria-label={t('MCP Prompt message with actions')}
 	class="group flex flex-col items-end gap-3 md:gap-2 {className}"
 	role="group"
 >

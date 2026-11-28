@@ -705,6 +705,14 @@ struct common_params {
     std::vector<std::string> server_tools;
     std::string server_tools_runtime;
 
+    // Build 37: native desktop tools, implemented in-process (no subprocess)
+    bool win_tools = false;
+    bool win_tools_allow_input = true;
+    bool win_tools_allow_dangerous = false;
+    bool win_tools_dry_run = false;
+    int  win_tools_screenshot_width = 1280;
+    std::string win_tools_log;
+
     // MCP server configs (Cursor-compatible JSON)
     std::string mcp_servers_config;   // path to JSON file with MCP server definitions
     std::string mcp_servers_json;     // inline JSON with MCP server definitions

@@ -4,7 +4,7 @@
 
 > 基于 llama.cpp b-10991 的 Windows x86-64 推理 / 压缩 / 训练引擎：为 **Bonsai Q1_0** 提供专用 CPU 内核，支持 **PrismML 三元（Q2_0）Bonsai 的 `prism.hadamard.*` 权重旋转**，同时提供面向更多模型的 **Vulkan 加速、自动设备策略、无损压缩与 QLoRA 训练**。
 
-![Build](https://img.shields.io/badge/build-33-blue)
+![Build](https://img.shields.io/badge/build-36-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -36,6 +36,7 @@ Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "你好，请介绍一下自己。
 - [优化范围](#优化范围)
 - [快速开始](#快速开始)
 - [常用场景](#常用场景)
+- [桌面 MCP 工具（Build 37）](#桌面-mcp-工具build-37)
 - [性能实测](#性能实测)
 - [自动设备策略（CPU / GPU）](#自动设备策略cpu--gpu)
 - [兼容性](#兼容性)
@@ -341,6 +342,44 @@ Hello（CLI 聊天）                 →  Okay, the user just said "Hello". Tha
 
 ---
 
+## 桌面 MCP 工具（Build 37）
+
+引擎自带一套**原生 C++ 实现**的桌面工具，通过 **MCP** 协议暴露；不需要 Python，也不需要另起一个
+外部 MCP 服务进程（工具分发编进静态库 `mcp-win`，服务器 `--win-tools` 时在**进程内**注册）。
+
+| 入口 | 用法 |
+| --- | --- |
+| 独立 stdio 服务器 | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe`（任何 MCP 客户端可接） |
+| 服务器内置 | `Lumina-Engine-server.exe ... --win-tools`，`GET /tools` 列出 `win_*`，模型直接调用 |
+| HTTP MCP | `POST /mcp`（streamable HTTP JSON-RPC），WebUI 的 MCP 面板自动发现「内置 Windows 工具」 |
+
+```bat
+cd /d C:\Lumina-Engine\Lumina-Engine-Bin
+
+REM 1) 自查：只读工具、禁用输入，适合无人值守验证
+Lumina-Engine-winmcp.exe --selftest
+Lumina-Engine-winmcp.exe --list-tools
+
+REM 2) 服务器内置工具（模型可调用 win_* 工具，输入先禁用）
+Lumina-Engine-server.exe -m ..\Qwen3.5-0.8B-Q4_K_M.gguf ^
+  --mmproj ..\mmproj-Qwen3.5-0.8B-f16.gguf --lora ..\out\qwen35_stage5.lora.gguf ^
+  --win-tools --no-win-tools-input -c 4096
+
+REM 3) MCP 握手（与 stdio 完全同一套实现）
+curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+```
+
+工具（18 个）：`system_info`、`list_windows`、`focus_window`、`launch_app`、`screenshot`、`click`、
+`move`、`scroll`、`type_text`、`press_keys`、`clipboard_read`、`clipboard_write`、`shell`、
+`read_file`、`write_file`、`list_dir`、`list_processes`、`wait`。
+
+安全默认值：关机 / 重启 / 系统设置 / 注册表 / 服务 / 账号类命令、以及 `%WINDIR%` 下的写入一律**拒绝**
+（需显式 `--win-tools-dangerous`）；`--no-win-tools-input` 关闭合成鼠标键盘，`--win-tools-dry-run`
+只记录不执行，`--win-tools-log PATH` 记录每次调用。端到端用例见 `bench/test_mcp_win.py`。
+
+---
+
 ## 性能实测
 
 > 以下为 **Q1_0 专用路径**的数据；Vulkan、多 CPU 变体、训练与压缩等通用优化的收益见[优化范围](#优化范围)。
@@ -556,7 +595,11 @@ Lumina-Engine/
 
 | Build | 主要内容 |
 |------:|----------|
-| **33** | 支持 **PrismML `prism.hadamard.*` 权重旋转**（Ternary-Bonsai-2-2B-Q2_0 / `qwen35`）：按元数据在每个被旋转的量化权重前对激活做分块 512 归一化 Sylvester–Hadamard + ±1 符号翻转，token embedding 查表做逆变换，tied 输出头做正变换；复用已有 FWHT 快速路径，其它模型零影响；mmproj（`qwen3vl_merger`）多模态跑通 |
+| **37** | 原生 C++ 桌面 MCP 工具：18 个 Win32/GDI+ 工具（截图、窗口、鼠标键盘、剪贴板、shell、文件、进程），无 Python、无子进程 —— `Lumina-Engine-winmcp.exe`（stdio）、`--win-tools`（服务器进程内注册）、`POST /mcp`（WebUI 直连）三入口同一实现；危险操作默认拒绝 |
+| **36** | WebUI 多语言：按系统语言自动中/英（设置面板 128 条文案、侧边栏、标签页全部接入）；favicon 加 `?v=` 破缓存；侧边栏 logo 放大到 1.75rem |
+| 35 | 品牌替换：所有 exe 内嵌新图标，WebUI 的 logo / favicon / PWA 图标全部换成 `logo/9.png`（抠图去水印）；页面标题 `Lumina 引擎`、界面中文化；WebUI 默认编进 server |
+| 34 | 训练器改为整段渲染：`system` 开头（系统提示/工具清单）与 `<tool_response>` 工具结果对话终于能训 —— 之前会被模板以 `No user query found in messages` 整份丢弃；老数据数值逐位不变 |
+| 33 | 支持 **PrismML `prism.hadamard.*` 权重旋转**（Ternary-Bonsai-2-2B-Q2_0 / `qwen35`）：按元数据在每个被旋转的量化权重前对激活做分块 512 归一化 Sylvester–Hadamard + ±1 符号翻转，token embedding 查表做逆变换，tied 输出头做正变换；复用已有 FWHT 快速路径，其它模型零影响；mmproj（`qwen3vl_merger`）多模态跑通 |
 | 32 | 训练进度条去掉不准的 `tok/s`（它是整趟累计平均，掺了全掩码 prompt 微批与开头读盘，同一次训练内能从 14 漂到 26）；顺带复核 Build 30/31/32 训练结果**逐位一致**（同一命令适配器 SHA-256 相同） |
 | 31 | CPU 解码提速：repack 后的 Q4_K GEMV 内核加软件预取，纯 CPU 单 token 生成 **+13%**（输出逐位不变）；新增可复现的内核级 A/B 基准 `tests/bench-cpu-kern.cpp` |
 | 30 | CLI 多轮对话修复：空回复不再写入历史（MoE 从第二轮起只回 `None` 的根因）；stdin 关闭 / EOF 时退出而不是死循环；每轮闭合 `[End thinking]` |

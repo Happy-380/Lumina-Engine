@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { colorLevelBgClass, colorLevelTextClass } from './context-gauge';
 	import ContextGaugeDetails from './ContextGaugeDetails.svelte';
 	import ContextGaugeLoadModel from './ContextGaugeLoadModel.svelte';
@@ -63,7 +64,7 @@
 	>
 		<div class="flex flex-col gap-2">
 			<div class="flex items-center gap-2">
-				<span class="font-medium">Context</span>
+				<span class="font-medium">{t('Context')}</span>
 
 				<span class="text-muted-foreground">·</span>
 
@@ -91,15 +92,15 @@
 
 				<div class="flex justify-between text-xs text-muted-foreground">
 					<span>
-						<span class={colorLevelTextClass(gauge.colorLevel)}>{gauge.contextPercent}%</span> used
+						<span class={colorLevelTextClass(gauge.colorLevel)}>{gauge.contextPercent}%</span> 已用
 					</span>
 
 					<span>
-						{formatParameters(gauge.contextAvailable ?? 0)} remaining
+						{formatParameters(gauge.contextAvailable ?? 0)} 剩余
 					</span>
 				</div>
 			{:else}
-				<div class="text-xs text-muted-foreground">No context info available</div>
+				<div class="text-xs text-muted-foreground">{t('No context info available')}</div>
 			{/if}
 
 			{#if gauge.hasAnyUsage}

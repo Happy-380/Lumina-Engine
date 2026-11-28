@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n';
 import { FILE_TYPE_ICONS } from '$lib/constants';
 import { AttachmentAction, AttachmentItemEnabledWhen, AttachmentMenuItemId } from '$lib/enums';
 import type { AttachmentMenuItem } from '$lib/types';
@@ -52,4 +53,4 @@ export const ATTACHMENT_FILE_ITEMS: AttachmentMenuItem[] = [
 	}
 ];
 
-export const ATTACHMENT_TOOLTIP_TEXT = 'Add files, prompts, tools or MCP Servers';
+export const ATTACHMENT_TOOLTIP_TEXT = t('Add files, prompts, tools or MCP Servers');

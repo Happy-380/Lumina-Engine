@@ -4,7 +4,7 @@
 
 > A Windows x86-64 inference / compression / training engine built on llama.cpp b-10991: dedicated CPU kernels for **Bonsai Q1_0**, support for the **PrismML ternary (Q2_0) `prism.hadamard.*` weight rotation**, plus **Vulkan acceleration, automatic device policy, lossless compression, and QLoRA training** for a wider range of models.
 
-![Build](https://img.shields.io/badge/build-33-blue)
+![Build](https://img.shields.io/badge/build-36-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -36,6 +36,7 @@ Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "Hello, introduce yourself." -n 12
 - [Optimization scope](#optimization-scope)
 - [Quick start](#quick-start)
 - [Common workflows](#common-workflows)
+- [Desktop MCP tools (Build 37)](#desktop-mcp-tools-build-37)
 - [Benchmarks](#benchmarks)
 - [Automatic device policy (CPU / GPU)](#automatic-device-policy-cpu--gpu)
 - [Compatibility](#compatibility)
@@ -345,6 +346,46 @@ See `HANDOFF.md` § Build 33 for the full A/B matrix and the two pitfalls hit on
 
 ---
 
+## Desktop MCP tools (Build 37)
+
+The engine ships a set of desktop automation tools implemented **natively in C++** and exposed over
+**MCP**. There is no Python and no external MCP server process: the dispatch lives in the static
+`mcp-win` library and `--win-tools` registers the tools **inside** the server process.
+
+| Entry point | How to use |
+| --- | --- |
+| Standalone stdio server | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe` (any MCP client can attach) |
+| Embedded in the server | `Lumina-Engine-server.exe ... --win-tools`; `GET /tools` lists `win_*`, the model calls them |
+| MCP over HTTP | `POST /mcp` (streamable HTTP JSON-RPC); the WebUI MCP panel discovers "Built-in Windows tools" |
+
+```bat
+cd /d C:\Lumina-Engine\Lumina-Engine-Bin
+
+REM 1) self-check: read-only tools, input disabled
+Lumina-Engine-winmcp.exe --selftest
+Lumina-Engine-winmcp.exe --list-tools
+
+REM 2) embedded tools (input disabled for a safe first run)
+Lumina-Engine-server.exe -m ..\Qwen3.5-0.8B-Q4_K_M.gguf ^
+  --mmproj ..\mmproj-Qwen3.5-0.8B-f16.gguf --lora ..\out\qwen35_stage5.lora.gguf ^
+  --win-tools --no-win-tools-input -c 4096
+
+REM 3) MCP handshake (same implementation as stdio)
+curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+```
+
+18 tools: `system_info`, `list_windows`, `focus_window`, `launch_app`, `screenshot`, `click`, `move`,
+`scroll`, `type_text`, `press_keys`, `clipboard_read`, `clipboard_write`, `shell`, `read_file`,
+`write_file`, `list_dir`, `list_processes`, `wait`.
+
+Safe defaults: power state, system settings, registry, service and account changes, plus writes under
+`%WINDIR%`, are **refused** unless `--win-tools-dangerous` is given; `--no-win-tools-input` disables
+synthetic mouse/keyboard input, `--win-tools-dry-run` reports without acting, `--win-tools-log PATH`
+records every call. An end-to-end test lives in `bench/test_mcp_win.py`.
+
+---
+
 ## Benchmarks
 
 > The data below covers the **Q1_0-specific path**. See [Optimization scope](#optimization-scope) for Vulkan, multi-CPU-variant, training, and compression gains.
@@ -559,7 +600,11 @@ No. The Q1_0-specific kernels only affect 1-bit models; the 14 CPU variants, Vul
 
 | Build | Highlights |
 |------:|------------|
-| **33** | Support for the **PrismML `prism.hadamard.*` weight rotation** (Ternary-Bonsai-2-2B-Q2_0 / `qwen35`): every rotated quantized weight gets its activation rotated with a block-512 normalized Sylvester–Hadamard plus explicit ±1 signs, the token-embedding lookup is un-rotated, the tied output head is rotated; reuses the existing FWHT fast path, zero impact on other models; mmproj (`qwen3vl_merger`) works |
+| **37** | Native C++ desktop MCP tools: 18 Win32/GDI+ tools (screenshot, windows, mouse, keyboard, clipboard, shell, files, processes), no Python and no child process - `Lumina-Engine-winmcp.exe` (stdio), `--win-tools` (registered in-process), `POST /mcp` (used by the WebUI) share one implementation; dangerous operations are refused by default |
+| **36** | WebUI i18n: automatic zh/en based on the system language (128 settings strings, sidebar, tabs); `?v=` on the favicon links to bust the cache; sidebar logo enlarged to 1.75rem |
+| 35 | Branding: every exe embeds the new icon, all WebUI logos/favicons/PWA icons use `logo/9.png` (cut out, watermark removed); page title `Lumina 引擎`, Chinese UI; the WebUI is now built into the server |
+| 34 | Trainer renders the whole conversation: chats starting with `system` (system prompt / tool list) or containing `<tool_response>` are now trainable — the template used to drop them with `No user query found in messages`; numerics on older data are bit-identical |
+| 33 | Support for the **PrismML `prism.hadamard.*` weight rotation** (Ternary-Bonsai-2-2B-Q2_0 / `qwen35`): every rotated quantized weight gets its activation rotated with a block-512 normalized Sylvester–Hadamard plus explicit ±1 signs, the token-embedding lookup is un-rotated, the tied output head is rotated; reuses the existing FWHT fast path, zero impact on other models; mmproj (`qwen3vl_merger`) works |
 | 32 | Removed the misleading `tok/s` field from the training progress line (a cumulative average that also counted fully masked prompt micro-batches and the initial disk reads; it drifted 14→26 within one run); verified Build 30/31/32 train **bit-identically** (same adapter SHA-256) |
 | 31 | Faster CPU decoding: software prefetch in the repacked Q4_K GEMV kernel, **+13%** single-token generation on CPU (bit-identical output); added a reproducible kernel-level A/B benchmark (`tests/bench-cpu-kern.cpp`) |
 | 30 | CLI multi-turn fix: empty replies are no longer stored in the chat history (root cause of MoE models answering `None` from the 2nd turn on); exit on stdin EOF instead of spinning; `[End thinking]` is now closed every turn |

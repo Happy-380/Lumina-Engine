@@ -5,6 +5,8 @@
 #include "server-stream.h"
 #include "server-tools.h"
 
+#include "mcp-win.h"
+
 #include "arg.h"
 #include "build-info.h"
 #include "common.h"
@@ -349,15 +351,53 @@ int llama_server(common_params & params, int argc, char ** argv) {
         return 1;
     }
 
-    if (!params.server_tools.empty() || !mcp_mgr.empty()) {
+    if (!params.server_tools.empty() || !mcp_mgr.empty() || params.win_tools) {
         try {
-            tools.setup(params.server_tools, mcp_mgr, params.server_tools_runtime);
+            tools.setup(params.server_tools, mcp_mgr, params.server_tools_runtime, params.win_tools);
         } catch (const std::exception & e) {
             SRV_ERR("tools setup failed: %s\n", e.what());
             return 1;
         }
         ctx_http.get ("/tools",           ex_wrapper(tools.handle_get));
         ctx_http.post("/tools",           ex_wrapper(tools.handle_post));
+
+        // Build 37: MCP endpoint (streamable HTTP, JSON-RPC 2.0) for the native
+        // desktop tools. Same dispatch as Lumina-Engine-winmcp, served in-process.
+        if (params.win_tools) {
+            mcp_win::options wopts;
+            wopts.allow_input           = params.win_tools_allow_input;
+            wopts.allow_dangerous       = params.win_tools_allow_dangerous;
+            wopts.dry_run               = params.win_tools_dry_run;
+            wopts.max_screenshot_width  = params.win_tools_screenshot_width;
+            wopts.log_file              = params.win_tools_log;
+            mcp_win::configure(wopts);
+
+            ctx_http.post("/mcp", ex_wrapper([](const server_http_req & req) -> server_http_res_ptr {
+                auto res = std::make_unique<server_http_res>();
+                res->content_type = "application/json; charset=utf-8";
+                if (req.body.empty()) {
+                    res->status = 400;
+                    res->data = safe_json_to_str({{"error", {{"code", -32600}, {"message", "empty request body"}}}});
+                    return res;
+                }
+                const std::string reply = mcp_win::handle_message(req.body);
+                if (reply.empty()) {
+                    // a notification: 202 with no body, per the MCP streamable HTTP transport
+                    res->status = 202;
+                    return res;
+                }
+                res->status = 200;
+                res->data = reply;
+                return res;
+            }));
+            ctx_http.get("/mcp", ex_wrapper([](const server_http_req &) -> server_http_res_ptr {
+                auto res = std::make_unique<server_http_res>();
+                res->status = 405;
+                res->headers["Allow"] = "POST";
+                res->data = safe_json_to_str({{"error", {{"code", -32600}, {"message", "MCP endpoint expects POST JSON-RPC"}}}});
+                return res;
+            }));
+        }
         if (!params.server_tools.empty()) {
             warn_names.push_back("server tools (experimental)");
         }
@@ -367,9 +407,14 @@ int llama_server(common_params & params, int argc, char ** argv) {
         if (!mcp_mgr.empty()) {
             warn_names.push_back("MCP servers (experimental)");
         }
+        if (params.win_tools) {
+            warn_names.push_back("native desktop tools (--win-tools)");
+        }
     } else {
         ctx_http.get ("/tools",           ex_wrapper(res_403));
         ctx_http.post("/tools",           ex_wrapper(res_403));
+        ctx_http.get ("/mcp",             ex_wrapper(res_403));
+        ctx_http.post("/mcp",             ex_wrapper(res_403));
     }
 
     if (warn_names.size() > 0) {

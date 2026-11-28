@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import {
 		ChatFormPickerItemHeader,
 		ChatFormPickerList,
@@ -360,7 +361,7 @@
 	class={className}
 	{onClose}
 	onKeydown={handleKeydown}
-	srLabel="Open prompt picker"
+	srLabel={t('打开提示词选择')}
 >
 	{#if selectedPrompt}
 		{@const prompt = selectedPrompt}

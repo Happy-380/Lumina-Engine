@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { ExternalLink } from '@lucide/svelte';
 	import { McpLogo } from '$lib/components/app/mcp';
 	import { TruncatedText } from '$lib/components/app/misc';
@@ -50,7 +51,7 @@
 
 	{#if showWebsite && safeWebsiteUrl}
 		<a
-			aria-label="Open website"
+			aria-label={t('Open website')}
 			class="shrink-0 text-muted-foreground hover:text-foreground"
 			href={safeWebsiteUrl}
 			onclick={(e) => e.stopPropagation()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { PanelLeftClose, PanelLeftOpen, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -338,7 +339,7 @@
 				tabindex="0"
 			>
 				<ActionIcon
-					ariaLabel={uiStore.isSidebarExpanded ? 'Go to start' : 'Expand navigation'}
+					ariaLabel={uiStore.isSidebarExpanded ? t('Go to start') : t('Expand navigation')}
 					class="{uiStore.isSidebarExpanded
 						? 'bg-muted! md:bg-foreground/5!'
 						: 'bg-transparent!'} md:h-9 md:w-9 h-10 w-10 rounded-full md:hover:bg-foreground/10! pointer-events-auto"
@@ -346,10 +347,10 @@
 					icon={!uiStore.isSidebarExpanded && logoHovered && innerWidth > 768
 						? PanelLeftOpen
 						: Logo}
-					iconSize="h-4.5 w-4.5 md:h-4 md:w-4"
+					iconSize="h-8 w-8 md:h-8 md:w-8"
 					onclick={uiStore.isSidebarExpanded ? undefined : toggleExpandedMode}
 					size="lg"
-					tooltip={uiStore.isSidebarExpanded ? undefined : 'Open Sidebar'}
+					tooltip={uiStore.isSidebarExpanded ? undefined : t('Open Sidebar')}
 					tooltipSide={TooltipSide.RIGHT}
 				/>
 			</div>
@@ -364,13 +365,13 @@
 						: ''}"
 				>
 					<ActionIcon
-						ariaLabel="Collapse navigation"
+						ariaLabel={t('Collapse navigation')}
 						class="backdrop-blur-none md:h-9 md:w-9 h-10 w-10 rounded-full mr-1 hover:bg-accent!"
 						icon={deviceStore.isMobile ? X : PanelLeftClose}
 						iconSize="h-4.5 w-4.5 md:h-4 md:w-4"
 						onclick={toggleExpandedMode}
 						size="lg"
-						tooltip="Close Sidebar"
+						tooltip={t('Close Sidebar')}
 						tooltipSide={TooltipSide.LEFT}
 					/>
 				</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { AlertCircle, Download, FileText, Loader2 } from '@lucide/svelte';
 	import { ActionIconCopyToClipboard } from '$lib/components/app';
 	import { Button } from '$lib/components/ui/button';
@@ -79,7 +80,7 @@
 		<div class="flex flex-col items-center justify-center gap-2 py-8 text-muted-foreground">
 			<FileText class="h-8 w-8 opacity-50" />
 
-			<span class="text-sm">Select a resource to preview</span>
+			<span class="text-sm">{t('Select a resource to preview')}</span>
 		</div>
 	{:else}
 		<div class="flex items-start justify-between gap-2">
@@ -95,7 +96,7 @@
 
 			<div class="flex items-center gap-1">
 				<ActionIconCopyToClipboard
-					ariaLabel="Copy content"
+					ariaLabel={t('Copy content')}
 					canCopy={!isLoading && !!getResourceTextContent(content)}
 					text={getResourceTextContent(content)}
 				/>
@@ -105,7 +106,7 @@
 					disabled={isLoading || !getResourceTextContent(content)}
 					onclick={handleDownload}
 					size="sm"
-					title="Download content"
+					title={t('Download content')}
 					variant="ghost"
 				>
 					<Download class="h-3.5 w-3.5" />
@@ -135,7 +136,7 @@
 				{#each blobContent as blob (blob.uri)}
 					{#if isImageMimeType(blob.mimeType ?? MimeTypeApplication.OCTET_STREAM)}
 						<img
-							alt="Resource content"
+							alt={t('Resource content')}
 							class="max-w-full rounded"
 							src={createBase64DataUrl(
 								blob.mimeType ?? MimeTypeApplication.OCTET_STREAM,
@@ -152,7 +153,7 @@
 				{/each}
 
 				{#if !textContent && blobContent.length === 0}
-					<div class="py-4 text-center text-sm text-muted-foreground">No content available</div>
+					<div class="py-4 text-center text-sm text-muted-foreground">{t('No content available')}</div>
 				{/if}
 			{/if}
 		</div>

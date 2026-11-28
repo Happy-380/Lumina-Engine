@@ -595,6 +595,35 @@ static bool lumina_load_dataset(
                 return false;
             }
 
+            // Build 34: --no-mask-history 时整段渲染一次即可（每 token 都可训练），
+            // 这样 system / tool_response 这类"开头没有 user"的对话不会被模板拒绝
+            // （Qwen3.5 模板在"还没有任何 user 提问"时会抛 No user query found in messages，
+            //   导致首条是 system 的对话整份被丢弃，工具清单类数据根本训不了）。
+            if (!params.mask_history) {
+                bool ok_no_mask = true;
+                common_chat_templates_inputs inputs;
+                inputs.messages              = msgs;
+                inputs.add_generation_prompt = false;
+                inputs.use_jinja             = true;
+                std::string text;
+                try {
+                    text = common_chat_templates_apply(tmpls.get(), inputs).prompt;
+                } catch (const std::exception & err) {
+                    LOG_ERR("%s: chat template failed on '%s': %s\n", __func__, path.c_str(), err.what());
+                    ok_no_mask = false;
+                }
+                if (text.empty()) {
+                    ok_no_mask = false;
+                } else {
+                    const std::vector<llama_token> toks =
+                        common_tokenize(ctx, text, /*add_special=*/false, /*parse_special=*/true);
+                    lumina_append(out, toks, /*trainable=*/true);
+                    ++out.n_chat;
+                }
+                (void) ok_no_mask;
+                continue;
+            }
+
             // Format message-by-message so the assistant / non-assistant spans are known.
             std::vector<common_chat_msg> past;
             bool ok = true;

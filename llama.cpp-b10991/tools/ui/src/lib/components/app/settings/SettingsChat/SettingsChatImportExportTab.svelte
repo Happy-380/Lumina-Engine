@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import SettingsChatImportExportSection from './SettingsChatImportExportSection.svelte';
 	import { Download, Trash2, Upload } from '@lucide/svelte';
 	import {
@@ -59,7 +60,7 @@
 
 			showSettingsExportSummary = true;
 			showSettingsImportSummary = false;
-			toast.success('Settings exported');
+			toast.success(t('设置已导出'));
 		} catch (err) {
 			console.error('Failed to export settings:', err);
 			toast.error('Failed to export settings');
@@ -258,54 +259,54 @@
 </script>
 
 <div in:fade={{ duration: 150 }} class="space-y-12">
-	<SettingsGroup title="Conversations">
+	<SettingsGroup title={t('Conversations')}>
 		<SettingsChatImportExportSection
 			IconComponent={Download}
-			buttonText="Export conversations"
-			description="Download your conversations as a ZIP of JSONL files. This includes all messages, attachments, and conversation history."
+			buttonText={t('导出对话')}
+			description={t('把对话导出为 JSONL 的 ZIP 包，包含全部消息、附件与对话记录。')}
 			onclick={handleExportClick}
 			summary={{ items: exportedConversations, show: showExportSummary, verb: 'Exported' }}
-			title="Export"
+			title={t('Export')}
 		/>
 
 		<SettingsChatImportExportSection
 			IconComponent={Upload}
-			buttonText="Import conversations"
-			description="Import one or more conversations from a previously exported ZIP or JSONL file. This will merge with your existing conversations."
+			buttonText={t('导入对话')}
+			description={t('从之前导出的 ZIP 或 JSONL 文件导入一个或多个对话，会与现有对话合并。')}
 			onclick={handleImportClick}
 			summary={{ items: importedConversations, show: showImportSummary, verb: 'Imported' }}
-			title="Import"
+			title={t('Import')}
 		/>
 
 		<SettingsChatImportExportSection
 			IconComponent={Trash2}
 			buttonClass="text-destructive-foreground justify-start justify-self-start bg-destructive hover:bg-destructive/80 md:w-auto"
-			buttonText="Delete all conversations"
+			buttonText={t('删除所有对话')}
 			buttonVariant="destructive"
-			description="Permanently delete all conversations and their messages. This action cannot be undone. Consider exporting your conversations first if you want to keep a backup."
+			description={t('永久删除所有对话及其消息，无法撤销。如需留档，请先导出对话。')}
 			onclick={handleDeleteAllClick}
-			title="Delete All"
+			title={t('Delete All')}
 			titleClass="text-destructive"
 		/>
 	</SettingsGroup>
 
-	<SettingsGroup title="Settings">
+	<SettingsGroup title={t('设置')}>
 		<SettingsChatImportExportSection
 			IconComponent={Download}
-			buttonText="Export settings"
-			description="Export your chat settings and preferences as a JSON file."
+			buttonText={t('导出设置')}
+			description={t('把对话设置与偏好导出为 JSON 文件。')}
 			onclick={handleSettingsExport}
 			summary={{ items: [], show: showSettingsExportSummary, verb: 'Exported' }}
-			title="Export"
+			title={t('Export')}
 		/>
 
 		<SettingsChatImportExportSection
 			IconComponent={Upload}
-			buttonText="Import settings"
-			description="Import chat settings from a previously exported JSON file. This will merge with your existing settings."
+			buttonText={t('导入设置')}
+			description={t('从之前导出的 JSON 文件导入对话设置，会与现有设置合并。')}
 			onclick={handleSettingsImport}
 			summary={{ items: [], show: showSettingsImportSummary, verb: 'Imported' }}
-			title="Import"
+			title={t('Import')}
 		/>
 	</SettingsGroup>
 </div>
@@ -343,6 +344,6 @@
 	icon={Trash2}
 	onCancel={handleDeleteAllCancel}
 	onConfirm={handleDeleteAllConfirm}
-	title="Delete all conversations"
+	title={t('Delete all conversations')}
 	variant="destructive"
 />

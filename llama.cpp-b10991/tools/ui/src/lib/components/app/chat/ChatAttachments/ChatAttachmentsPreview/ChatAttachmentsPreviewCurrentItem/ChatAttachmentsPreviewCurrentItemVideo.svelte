@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Video } from '@lucide/svelte';
 
 	interface Props {
@@ -15,11 +16,9 @@
 
 		{#if videoSrc}
 			<video class="mb-4 w-full" controls src={videoSrc}>
-				<track kind="captions" src="" />
-				Your browser does not support the video element.
-			</video>
+				<track kind="captions" src="" />{t('Your browser does not support the video element.')}</video>
 		{:else}
-			<p class="mb-4 text-white/70">Video preview not available</p>
+			<p class="mb-4 text-white/70">{t('Video preview not available')}</p>
 		{/if}
 
 		<p class="text-sm text-white/50">{currentItem?.name || 'Video'}</p>

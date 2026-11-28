@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Download, Pin, PinOff, Trash2, X } from '@lucide/svelte';
 	import { ActionIcon, DialogConfirmation } from '$lib/components/app';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -71,7 +72,7 @@
 </script>
 
 <div
-	aria-label="Bulk actions for selected conversations"
+	aria-label={t('Bulk actions for selected conversations')}
 	class="flex items-center gap-1.5 rounded-xl border border-border/50 bg-background/50 px-2 py-1.5 shadow-sm backdrop-blur-xl {className}"
 	role="toolbar"
 >
@@ -104,7 +105,7 @@
 		/>
 
 		<ActionIcon
-			ariaLabel="Export selected"
+			ariaLabel={t('Export selected')}
 			class="h-7 w-7 rounded-md bg-transparent backdrop-blur-none hover:bg-accent! {hasSelection
 				? 'opacity-100'
 				: 'opacity-40'}"
@@ -118,7 +119,7 @@
 		/>
 
 		<ActionIcon
-			ariaLabel="Delete selected"
+			ariaLabel={t('Delete selected')}
 			class="h-7 w-7 rounded-md bg-transparent backdrop-blur-none hover:bg-destructive/10! dark:hover:bg-destructive/20! disabled:hover:bg-transparent {hasSelection
 				? 'opacity-100'
 				: 'opacity-40'}"
@@ -127,20 +128,20 @@
 			iconSize="h-3.5 w-3.5 text-destructive"
 			onclick={handleDeleteClick}
 			size="sm"
-			tooltip="Delete selected"
+			tooltip={t('Delete selected')}
 			tooltipSide={TooltipSide.TOP}
 		/>
 
 		<div aria-hidden="true" class="mx-1 h-4 w-px bg-border"></div>
 
 		<ActionIcon
-			ariaLabel="Exit bulk selection mode"
+			ariaLabel={t('退出批量选择模式')}
 			class="h-7 w-7 rounded-md bg-transparent backdrop-blur-none hover:bg-accent!"
 			icon={X}
 			iconSize="h-3.5 w-3.5"
 			onclick={onClose}
 			size="sm"
-			tooltip="Exit bulk selection mode"
+			tooltip={t('退出批量选择模式')}
 			tooltipSide={TooltipSide.TOP}
 		/>
 	</div>
@@ -158,6 +159,6 @@
 	icon={Trash2}
 	onCancel={handleDeleteCancel}
 	onConfirm={handleDeleteConfirm}
-	title="Delete {selectedCount} conversation{selectedCount === 1 ? '' : 's'}"
+	title="删除 {selectedCount} 个对话"
 	variant="destructive"
 />

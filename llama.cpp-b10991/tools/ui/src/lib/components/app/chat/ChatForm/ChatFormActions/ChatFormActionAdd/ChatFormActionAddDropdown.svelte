@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { File, Image, MessageSquare, Mic, Plus, Video } from '@lucide/svelte';
 	import { ChatFormActionAddToolsSubmenu, McpLogo } from '$lib/components/app';
 	import { buttonVariants } from '$lib/components/ui/button';
@@ -99,7 +100,7 @@
 				<File class={ICON_CLASS_DEFAULT} />
 
 				<span class="flex min-w-0 items-center gap-2">
-					<span>Add files</span>
+					<span>{t('Add files')}</span>
 
 					{#if supportedModalities.length > 0}
 						<span class="flex items-center gap-0.75 text-muted-foreground">
@@ -128,7 +129,7 @@
 			>
 				<MessageSquare class={ICON_CLASS_DEFAULT} />
 
-				<span>System Message</span>
+				<span>{t('System Message')}</span>
 			</DropdownMenu.Item>
 
 			<ChatFormActionAddToolsSubmenu />
@@ -139,7 +140,7 @@
 			>
 				<McpLogo class={ICON_CLASS_DEFAULT} />
 
-				<span>MCP Servers</span>
+				<span>{t('MCP Servers')}</span>
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import ContextGaugeDial from './ContextGaugeDial.svelte';
 	import {
 		gaugeTriggerClick,
@@ -42,7 +43,7 @@
 </script>
 
 <div
-	aria-label="Context usage"
+	aria-label={t('Context usage')}
 	class="flex h-5 w-5 cursor-default items-center justify-center"
 	data-context-gauge-trigger
 	onclick={gaugeTriggerClick}

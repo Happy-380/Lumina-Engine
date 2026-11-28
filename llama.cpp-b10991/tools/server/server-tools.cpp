@@ -1,5 +1,6 @@
 #include "server-tools.h"
 
+#include "mcp-win.h"
 #include "subproc.h"
 #include "base64.hpp"
 
@@ -1839,6 +1840,79 @@ struct server_mcp_tool : server_tool {
     }
 };
 
+//
+// server_win_tool: exposes one native desktop tool (mcp-win, Build 37) as a
+// server_tool. Everything runs in-process: no Python, no child process.
+//
+struct server_win_tool : server_tool {
+    std::string tool_name;
+    std::string description;
+    json schema;
+
+    server_win_tool(std::string n, std::string desc, json s)
+        : tool_name(std::move(n))
+        , description(std::move(desc))
+        , schema(std::move(s))
+    {
+        name = "win_" + tool_name;
+        display_name = name;
+        permission_write = true;
+        support_stream = false;
+    }
+
+    std::string type() const override { return "win"; }
+
+    json get_definition() const override {
+        json parameters = schema;
+        if (!parameters.is_object()) {
+            parameters = json{{"type", "object"}, {"properties", json::object()}};
+        }
+        return {
+            {"type", "function"},
+            {"function", {
+                {"name", name},
+                {"description", description},
+                {"parameters", parameters},
+            }},
+        };
+    }
+
+    json invoke(json params, server_tool::stream *) const override {
+        const std::string result = mcp_win::call_tool_json(tool_name, params.dump());
+        json parsed;
+        try {
+            parsed = json::parse(result);
+        } catch (const std::exception & e) {
+            return {{"error", std::string("invalid tool result: ") + e.what()}};
+        }
+
+        std::string text;
+        if (parsed.contains("content") && parsed.at("content").is_array()) {
+            for (const auto & part : parsed.at("content")) {
+                if (!part.is_object()) {
+                    continue;
+                }
+                const std::string type = json_value(part, "type", std::string());
+                if (type == "text") {
+                    if (!text.empty()) {
+                        text += "\n";
+                    }
+                    text += json_value(part, "text", std::string());
+                } else if (type == "image") {
+                    if (!text.empty()) {
+                        text += "\n";
+                    }
+                    text += "[image/png returned by the native desktop tool]";
+                }
+            }
+        }
+        if (parsed.value("isError", false)) {
+            return {{"error", text.empty() ? "native desktop tool failed" : text}};
+        }
+        return {{"plain_text_response", text}};
+    }
+};
+
 // resolves --tools-runtime into the isolate that every tool call runs through
 // spec() returns the runtime string make_tools_io() takes, and runs once per tool call
 struct server_tools_runtime {
@@ -1996,7 +2070,8 @@ static std::unique_ptr<server_tools_runtime> make_tools_runtime(const std::strin
 
 void server_tools::setup(const std::vector<std::string> & enabled_tools,
                          server_mcp & mcp_mgr,
-                         const std::string & tools_runtime) {
+                         const std::string & tools_runtime,
+                         bool win_tools) {
     if (!tools_runtime.empty()) {
         runtime = make_tools_runtime(tools_runtime);
     }
@@ -2032,6 +2107,32 @@ void server_tools::setup(const std::vector<std::string> & enabled_tools,
             if (enabled_set.count(t->name) > 0 || enabled_set.count("all") > 0) {
                 tools.push_back(std::move(t));
             }
+        }
+    }
+
+    // native desktop tools (Build 37): registered in-process when --win-tools is set
+    if (win_tools) {
+        json catalog;
+        try {
+            catalog = json::parse(mcp_win::tools_list_json());
+        } catch (const std::exception & e) {
+            SRV_ERR("mcp-win catalog parse failed: %s\n", e.what());
+        }
+        size_t n_added = 0;
+        if (catalog.contains("tools") && catalog.at("tools").is_array()) {
+            for (const auto & t : catalog.at("tools")) {
+                const std::string tool = json_value(t, "name", std::string());
+                if (tool.empty()) {
+                    continue;
+                }
+                const std::string desc = json_value(t, "description", std::string());
+                json schema = t.contains("inputSchema") ? t.at("inputSchema") : json::object();
+                tools.push_back(std::make_unique<server_win_tool>(tool, desc, schema));
+                n_added++;
+            }
+        }
+        if (n_added > 0) {
+            SRV_INF("Added %zu native desktop tools (win_*)\n", n_added);
         }
     }
 

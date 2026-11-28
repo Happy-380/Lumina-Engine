@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Trash2 } from '@lucide/svelte';
 	import {
 		DialogChatError,
@@ -32,7 +33,7 @@
 	icon={Trash2}
 	onCancel={() => (showDeleteDialog = false)}
 	onConfirm={handleDeleteConfirm}
-	title="Delete Conversation"
+	title={t('Delete Conversation')}
 	variant="destructive"
 />
 

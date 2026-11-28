@@ -8,6 +8,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 import { playwright } from '@vitest/browser-playwright';
+import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
@@ -24,6 +25,18 @@ const browserBaseConfig: any = {
 	})
 };
 
+
+// Lumina: @vite-pwa/sveltekit 在 buildStart 时就要把 sw.js 写进
+// .svelte-kit/output/server/，而该目录由 SvelteKit 的 SSR 构建稍后才创建
+// （并且构建开始时会清掉整个 output）。首次/清理后构建因此报 ENOENT。
+// 这里在最早时机把它建好。
+const luminaEnsureSsrOutDir = () => ({
+	name: 'lumina-ensure-ssr-out-dir',
+	buildStart() {
+		mkdirSync('.svelte-kit/output/server', { recursive: true });
+	}
+});
+
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), 'VITE_PUBLIC_');
 	const SERVER_ORIGIN = env.VITE_PUBLIC_SERVER_ORIGIN || 'http://localhost:8080';
@@ -38,6 +51,7 @@ export default defineConfig(({ mode }) => {
 		plugins: [
 			tailwindcss(),
 			sveltekit(),
+			luminaEnsureSsrOutDir(),
 			SvelteKitPWA(SVELTEKIT_PWA_OPTIONS),
 			splashScreenPlugin(),
 			buildInfoPlugin(),

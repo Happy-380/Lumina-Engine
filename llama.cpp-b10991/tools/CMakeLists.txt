@@ -10,6 +10,11 @@ find_package(Threads REQUIRED)
 
 llama_add_compile_flags()
 
+# native desktop tools (Build 37): needed by server-context below
+if (NOT EMSCRIPTEN)
+    add_subdirectory(mcp-win)
+endif()
+
 # tools
 
 if (EMSCRIPTEN)

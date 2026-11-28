@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { ChevronDown, ShieldQuestion } from '@lucide/svelte';
 	import { ChatMessageActionCard } from '$lib/components/app';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
@@ -32,14 +33,12 @@
 					onclick={() => onDecision(ToolPermissionDecision.ONCE)}
 					size="sm"
 					variant="secondary"
-				>
-					Allow once
-				</Button>
+				>{t('Allow once')}</Button>
 
 				<ButtonGroup.Separator />
 
 				<DropdownMenu.Trigger
-					aria-label="More allow options"
+					aria-label={t('More allow options')}
 					class={cn(
 						buttonVariants({ size: 'sm', variant: 'secondary' }),
 						'inline-flex cursor-pointer items-center !rounded-l-none !shadow-none !px-2'
@@ -50,8 +49,7 @@
 			</ButtonGroup.Root>
 
 			<DropdownMenu.Content align="start" class="min-w-[8rem]">
-				<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}>
-					Always allow <pre>{toolName}</pre>
+				<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}>{t('Always allow')}<pre>{toolName}</pre>
 					tool
 				</DropdownMenu.Item>
 
@@ -74,8 +72,6 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 
-		<Button onclick={() => onDecision(ToolPermissionDecision.DENY)} size="sm" variant="destructive">
-			Deny
-		</Button>
+		<Button onclick={() => onDecision(ToolPermissionDecision.DENY)} size="sm" variant="destructive">{t('Deny')}</Button>
 	{/snippet}
 </ChatMessageActionCard>

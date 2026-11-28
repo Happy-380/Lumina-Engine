@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { browser } from '$app/environment';
 	import { McpServerCardCompact, McpServerForm } from '$lib/components/app/mcp';
 	import { Button } from '$lib/components/ui/button';
@@ -246,16 +247,16 @@
 <Dialog.Root onOpenChange={handleOpenChange} {open}>
 	<Dialog.Content class="max-w-2xl!">
 		<Dialog.Header>
-			<Dialog.Title class="select-none">Add New MCP Server</Dialog.Title>
+			<Dialog.Title class="select-none">{t('Add New MCP Server')}</Dialog.Title>
 		</Dialog.Header>
 
 		{#if recommendationsToShow.length > 0}
 			<div class="space-y-3 pt-2">
 				<div class="flex items-center justify-between gap-3">
-					<h3 class="text-sm font-medium">Recommended Servers</h3>
+					<h3 class="text-sm font-medium">{t('Recommended Servers')}</h3>
 
 					<Button class="text-muted-foreground" onclick={handleDismissAll} size="sm" variant="ghost"
-						>Dismiss</Button
+						>{t('Dismiss')}</Button
 					>
 				</div>
 
@@ -291,13 +292,9 @@
 			</div>
 
 			<Dialog.Footer>
-				<Button onclick={() => handleOpenChange(false)} size="sm" variant="secondary">
-					Cancel
-				</Button>
+				<Button onclick={() => handleOpenChange(false)} size="sm" variant="secondary">{t('Cancel')}</Button>
 
-				<Button aria-label="Save" disabled={!canSave} size="sm" type="submit" variant="default">
-					Add
-				</Button>
+				<Button aria-label={t('Save')} disabled={!canSave} size="sm" type="submit" variant="default">{t('Add')}</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

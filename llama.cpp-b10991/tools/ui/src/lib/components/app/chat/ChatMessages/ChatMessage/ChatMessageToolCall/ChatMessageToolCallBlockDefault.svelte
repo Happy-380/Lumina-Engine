@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	// Fall-through renderer for tool calls without a dedicated block.
 	// Renders section.toolArgs / section.toolResult directly using the
 	// shared chrome shell.
@@ -38,7 +39,7 @@
 	{#snippet children(_meta, ctx)}
 		{#if ctx.isStreamingCall}
 			<div class="mb-2 flex items-center gap-2 text-xs text-muted-foreground/70">
-				<span>Input</span>
+				<span>{t('Input')}</span>
 
 				{#if ctx.isStreaming}
 					<Loader2 class="h-3 w-3 animate-spin" />
@@ -53,21 +54,17 @@
 					streaming={ctx.isCodeStreaming}
 				/>
 			{:else if ctx.isStreaming}
-				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">
-					Receiving arguments...
-				</div>
+				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">{t('Receiving arguments...')}</div>
 			{:else}
 				<div
 					class="rounded bg-yellow-500/10 p-2 text-xs text-yellow-600 italic dark:text-yellow-400"
-				>
-					Response was truncated
-				</div>
+				>{t('Response was truncated')}</div>
 			{/if}
 		{:else}
 			{@const showInput = Boolean(section.toolArgs)}
 			{#if showInput}
 				<div class="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground/70">
-					<span>Input</span>
+					<span>{t('Input')}</span>
 				</div>
 
 				<SyntaxHighlightedCode
@@ -83,7 +80,7 @@
 					? 'mt-4 mb-1.5 flex items-center gap-2 text-xs text-muted-foreground/70'
 					: 'mb-1.5 flex items-center gap-2 text-xs text-muted-foreground/70'}
 			>
-				<span>Output</span>
+				<span>{t('Output')}</span>
 
 				{#if ctx.isPending}
 					<Loader2 class="h-3 w-3 animate-spin" />
@@ -91,9 +88,7 @@
 			</div>
 
 			{#if ctx.isPending}
-				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">
-					Waiting for result...
-				</div>
+				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">{t('Waiting for result...')}</div>
 			{:else if section.toolResult}
 				{#if outputKind === ToolResultKind.JSON}
 					<SyntaxHighlightedCode
@@ -118,9 +113,7 @@
 											<source
 												src={createBase64DataUrl(audioMimeType, line.media.base64Data)}
 												type={audioMimeType}
-											/>
-											Your browser does not support the audio element.
-										</audio>
+											/>{t('Your browser does not support the audio element.')}</audio>
 									</div>
 								{:else}
 									<img
@@ -135,7 +128,7 @@
 					</div>
 				{/if}
 			{:else}
-				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">No output</div>
+				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">{t('No output')}</div>
 			{/if}
 		{/if}
 	{/snippet}

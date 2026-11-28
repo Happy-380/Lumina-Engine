@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { ServerErrorSplash } from '$lib/components/app';
@@ -66,9 +67,7 @@
 			<button
 				class="rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90"
 				onclick={() => goto(ROUTES.START)}
-			>
-				Go Home
-			</button>
+			>{t('Go Home')}</button>
 		</div>
 	</div>
 {/if}

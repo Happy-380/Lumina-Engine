@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { parseReadMediaMeta } from './parsers/read-media';
 	import ToolCallBlock from './ToolCallBlock.svelte';
 	import { ATTACHMENT_SAVED_REGEX } from '$lib/constants/agentic.constants';
@@ -45,7 +46,7 @@
 
 <ToolCallBlock {isStreaming} meta={readMediaMeta} {onToggle} {open} {section}>
 	{#snippet titleSnippet()}
-		<span class="text-muted-foreground">Read media </span>
+		<span class="text-muted-foreground">{t('Read media')}</span>
 
 		<span class="font-mono">{readMediaMeta?.fileName}</span>
 	{/snippet}
@@ -53,18 +54,14 @@
 	{#snippet children(_meta, _ctx)}
 		{#if section.toolResult}
 			{#if !mediaAttachment}
-				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">
-					Media attachment not found in message extras
-				</div>
+				<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">{t('Media attachment not found in message extras')}</div>
 			{:else if mediaAttachment.type === AttachmentType.AUDIO}
 				<div class="mt-2">
 					<audio class="w-full rounded-lg" controls>
 						<source
 							src={createBase64DataUrl(audioMimeType, mediaAttachment.base64Data)}
 							type={audioMimeType}
-						/>
-						Your browser does not support the audio element.
-					</audio>
+						/>{t('Your browser does not support the audio element.')}</audio>
 				</div>
 			{:else}
 				<div class="mt-2">
@@ -93,9 +90,7 @@
 				<div class="mt-1 font-mono text-xs text-muted-foreground/60">{readMediaMeta.path}</div>
 			{/if}
 		{:else}
-			<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">
-				Waiting for media data...
-			</div>
+			<div class="rounded bg-muted/20 p-2 text-xs text-muted-foreground/70 italic">{t('Waiting for media data...')}</div>
 		{/if}
 	{/snippet}
 </ToolCallBlock>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { X } from '@lucide/svelte';
 	import { ActionIcon, ChatMessageMcpPromptContent } from '$lib/components/app';
 	import { McpPromptVariant } from '$lib/enums';
@@ -35,7 +36,7 @@
 		<div
 			class="absolute top-10 right-2 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100"
 		>
-			<ActionIcon icon={X} onclick={() => onRemove?.()} stopPropagationOnClick tooltip="Remove" />
+			<ActionIcon icon={X} onclick={() => onRemove?.()} stopPropagationOnClick tooltip={t('Remove')} />
 		</div>
 	{/if}
 </div>

@@ -8,8 +8,13 @@
 </div>
 
 <style>
+	/* svg 里是内嵌位图，铺满外层 div（尺寸由调用处的 class 决定：h-8 w-8 等） */
+	div {
+		display: block;
+	}
 	div :global(svg) {
-		width: var(--size, 1rem);
-		height: var(--size, 1rem);
+		display: block;
+		width: 100%;
+		height: 100%;
 	}
 </style>

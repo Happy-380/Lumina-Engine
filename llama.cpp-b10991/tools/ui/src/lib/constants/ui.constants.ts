@@ -1,5 +1,6 @@
 import { Package, Search, Settings, SquarePen } from '@lucide/svelte';
 import { SidebarAction, ToolSource } from '$lib/enums';
+import { t } from '$lib/i18n';
 import type { DesktopIconStripItem } from '$lib/types';
 
 export const FORK_TREE_DEPTH_PADDING = 8;
@@ -58,12 +59,12 @@ export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
 		action: SidebarAction.NEW_CHAT,
 		icon: SquarePen,
 		keys: ['shift', 'cmd', 'o'],
-		tooltip: 'New chat'
+		tooltip: t('New chat')
 	},
-	{ icon: Search, keys: ['cmd', 'k'], tooltip: 'Search' },
+	{ icon: Search, keys: ['cmd', 'k'], tooltip: t('Search') },
 	{
 		action: SidebarAction.SETTINGS,
 		icon: Settings,
-		tooltip: 'Settings'
+		tooltip: t('Settings')
 	}
 ];

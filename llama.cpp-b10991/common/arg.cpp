@@ -932,8 +932,8 @@ static bool common_params_parse_ex(int argc, char ** argv, common_params_context
     }
 
     const bool mcp_enabled = !params.mcp_servers_config.empty() || !params.mcp_servers_json.empty();
-    if ((!params.server_tools.empty() || mcp_enabled) && !params.cors_origins_explicit) {
-        LOG_WRN("server tools or MCP servers are enabled, using localhost as default CORS origin (change via --cors-origins)\n");
+    if ((!params.server_tools.empty() || mcp_enabled || params.win_tools) && !params.cors_origins_explicit) {
+        LOG_WRN("server tools, native desktop tools or MCP servers are enabled, using localhost as default CORS origin (change via --cors-origins)\n");
         params.cors_origins = "localhost";
     }
 
@@ -3447,6 +3447,56 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
             params.mcp_servers_json = value;
         }
     ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_MCP_SERVERS_JSON"));
+    add_opt(common_arg(
+        {"--win-tools"},
+        {"--no-win-tools"},
+        "enable the native desktop tools (screen capture, windows, mouse, keyboard, clipboard, shell, files)\n"
+        "they run inside the server process - no Python and no extra MCP server process is needed;\n"
+        "the catalog is served on GET /tools and the MCP endpoint on POST /mcp (streamable HTTP JSON-RPC)\n"
+        "do not enable in untrusted environments",
+        [](common_params & params, bool value) {
+            params.win_tools = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS"));
+    add_opt(common_arg(
+        {"--win-tools-input"},
+        {"--no-win-tools-input"},
+        "whether the native desktop tools may inject mouse and keyboard input (default: enabled)",
+        [](common_params & params, bool value) {
+            params.win_tools_allow_input = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS_INPUT"));
+    add_opt(common_arg(
+        {"--win-tools-dangerous"},
+        {"--no-win-tools-dangerous"},
+        "whether the native desktop tools may change power state, system settings, the registry or services (default: disabled)\n"
+        "leave this off unless the user explicitly asked for it",
+        [](common_params & params, bool value) {
+            params.win_tools_allow_dangerous = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS_DANGEROUS"));
+    add_opt(common_arg(
+        {"--win-tools-dry-run"},
+        {"--no-win-tools-dry-run"},
+        "log what the native desktop tools would do without touching input, files or the clipboard (default: disabled)",
+        [](common_params & params, bool value) {
+            params.win_tools_dry_run = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS_DRY_RUN"));
+    add_opt(common_arg(
+        {"--win-tools-screenshot-width"}, "N",
+        "downscale screenshots returned by the native desktop tools to at most N pixels wide (default: 1280)",
+        [](common_params & params, int value) {
+            params.win_tools_screenshot_width = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS_SCREENSHOT_WIDTH"));
+    add_opt(common_arg(
+        {"--win-tools-log"}, "PATH",
+        "append one line per native desktop tool call to PATH (default: none)",
+        [](common_params & params, const std::string & value) {
+            params.win_tools_log = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS_LOG"));
     add_opt(common_arg(
         {"-ag", "--agent"},
         {"-no-ag", "--no-agent"},

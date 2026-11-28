@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { KeyValuePairs } from '$lib/components/app';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
@@ -140,8 +141,7 @@
 
 <div class="grid gap-2">
 	<div class="mb-4">
-		<label class="mb-2 block text-xs font-medium select-none" for="server-url-{id}">
-			Server URL <span class="text-destructive">*</span>
+		<label class="mb-2 block text-xs font-medium select-none" for="server-url-{id}">{t('Server URL')}<span class="text-destructive">*</span>
 		</label>
 
 		<Input
@@ -160,9 +160,7 @@
 	</div>
 
 	<div class="mb-4">
-		<label class="mb-2 block text-xs font-medium select-none" for="server-name-{id}">
-			Display name
-		</label>
+		<label class="mb-2 block text-xs font-medium select-none" for="server-name-{id}">{t('Display name')}</label>
 
 		<Input
 			id="server-name-{id}"
@@ -195,16 +193,14 @@
 				class="pl-16"
 				id="bearer-token-{id}"
 				oninput={(e) => updateBearerToken(e.currentTarget.value)}
-				placeholder="Paste token here"
+				placeholder={t('Paste token here')}
 				type="password"
 				value={bearerToken}
 			/>
 
 			<span
 				class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-medium text-foreground"
-			>
-				Bearer
-			</span>
+			>{t('Bearer')}</span>
 		</div>
 	{/if}
 
@@ -241,7 +237,7 @@
 			/>
 
 			<span>
-				<span class="text-xs text-muted-foreground">Use llama-server proxy</span>
+				<span class="text-xs text-muted-foreground">{t('Use llama-server proxy')}</span>
 
 				<br />
 

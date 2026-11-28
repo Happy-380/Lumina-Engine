@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { RefreshCw } from '@lucide/svelte';
 	import {
 		SettingsChatDesktopSidebar,
@@ -129,8 +130,8 @@
 	}
 </script>
 
-<div in:fade={{ duration: 150 }} class="mx-auto flex h-full w-full flex-col">
-	<div class="flex flex-1 flex-col md:flex-row md:gap-4">
+<div in:fade={{ duration: 150 }} class="mx-auto flex w-full min-h-0 flex-1 flex-col">
+	<div class="flex min-h-0 flex-1 flex-col md:flex-row md:gap-4">
 		<SettingsChatDesktopSidebar
 			isActive={(section: SettingsSection) => section.slug === activeSlug}
 			onSectionChange={handleSectionChange}
@@ -144,7 +145,7 @@
 			sections={SETTINGS_CHAT_SECTIONS}
 		/>
 
-		<div class="mx-auto max-w-2xl px-4 flex-1 md:mt-4">
+		<div class="mx-auto max-w-2xl px-4 flex-1 min-h-0 overflow-y-auto md:mt-4 pb-2">
 			<div class="space-y-6 pt-3">
 				<div class="grid">
 					{#if currentSection.slug === SETTINGS_SECTION_SLUGS.TOOLS}
@@ -163,9 +164,7 @@
 							{#if currentSection.slug === SETTINGS_SECTION_SLUGS.GENERAL}
 								<div class="flex justify-end">
 									<Button onclick={() => window.location.reload()} variant="outline">
-										<RefreshCw class="h-3 w-3" />
-										Reload app
-									</Button>
+										<RefreshCw class="h-3 w-3" />{t('Reload app')}</Button>
 								</div>
 							{/if}
 						</div>
@@ -173,11 +172,11 @@
 				</div>
 
 				<div class="mt-8 border-t border-border/30 pt-6">
-					<p class="text-xs text-muted-foreground">Settings are saved in browser's localStorage</p>
+					<p class="text-xs text-muted-foreground">{t('设置保存在浏览器的 localStorage 中')}</p>
 				</div>
 			</div>
-
-			<SettingsFooter onReset={handleReset} onSave={handleSave} />
 		</div>
 	</div>
+
+	<SettingsFooter onReset={handleReset} onSave={handleSave} />
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import {
 		Check,
 		ChevronDown,
@@ -72,11 +73,9 @@
 
 		<Sheet.Content class="max-h-[85vh] gap-0 overflow-y-auto" side="bottom">
 			<Sheet.Header>
-				<Sheet.Title>Add to chat</Sheet.Title>
+				<Sheet.Title>{t('Add to chat')}</Sheet.Title>
 
-				<Sheet.Description class="sr-only">
-					Add files, system prompt or configure MCP servers
-				</Sheet.Description>
+				<Sheet.Description class="sr-only">{t('Add files, system prompt or configure MCP servers')}</Sheet.Description>
 			</Sheet.Header>
 
 			<div class="flex flex-col gap-1 px-1.5 pb-2">
@@ -100,7 +99,7 @@
 								<Lightbulb class="{ICON_CLASS_DEFAULT} shrink-0 text-muted-foreground" />
 							{/if}
 
-							<span class="flex-1">Reasoning</span>
+							<span class="flex-1">{t('Reasoning')}</span>
 
 							<span class="text-xs capitalize text-muted-foreground">
 								{reasoning.currentEffort}
@@ -149,7 +148,7 @@
 
 						<File class="{ICON_CLASS_DEFAULT} shrink-0" />
 
-						<span class="flex-1">Add files</span>
+						<span class="flex-1">{t('Add files')}</span>
 					</Collapsible.Trigger>
 
 					<Collapsible.Content>
@@ -193,7 +192,7 @@
 				>
 					<MessageSquare class="{ICON_CLASS_DEFAULT} shrink-0" />
 
-					<span>System Message</span>
+					<span>{t('System Message')}</span>
 				</button>
 
 				{#if toolsPanel.totalToolCount > 0}
@@ -207,7 +206,7 @@
 
 							<PencilRuler class="inline {ICON_CLASS_DEFAULT} shrink-0" />
 
-							<span class="flex-1">Tools</span>
+							<span class="flex-1">{t('Tools')}</span>
 
 							<span class="text-xs text-muted-foreground">
 								{toolsPanel.totalToolCount} tool{toolsPanel.totalToolCount !== 1 ? 's' : ''}
@@ -238,7 +237,7 @@
 				>
 					<McpLogo class="inline {ICON_CLASS_DEFAULT} shrink-0" />
 
-					<span>MCP Servers</span>
+					<span>{t('MCP Servers')}</span>
 				</button>
 			</div>
 		</Sheet.Content>

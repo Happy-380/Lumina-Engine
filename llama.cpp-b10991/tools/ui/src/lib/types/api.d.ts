@@ -263,6 +263,15 @@ export interface ApiLlamaCppServerProps {
 	webui_settings?: Record<string, string | number | boolean>;
 	ui_settings?: Record<string, string | number | boolean>;
 	cors_proxy_enabled?: boolean;
+	/** Build 37: native desktop tools served by this server (--win-tools) */
+	win_tools?: {
+		enabled: boolean;
+		endpoint: string;
+		input: boolean;
+		dangerous: boolean;
+		dry_run: boolean;
+		tools: string[];
+	};
 }
 
 export interface ApiChatCompletionRequest {

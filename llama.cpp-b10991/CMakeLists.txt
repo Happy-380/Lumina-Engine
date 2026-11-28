@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.14...3.28) # for add_link_options and implicit target directories.
 project("Lumina-Engine" C CXX)
+
+# Lumina: 给所有可执行文件嵌入同一个图标资源（由 logo/9.png 处理得到）
+if (WIN32)
+    enable_language(RC OPTIONAL)
+endif()
+
 include(CheckIncludeFileCXX)
 
 ### llama.cpp version
@@ -159,7 +165,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/common.cmake)
 
 if (NOT DEFINED LLAMA_BUILD_NUMBER)
     # Lumina-Engine release identity (independent of the upstream git history)
-    set(LLAMA_BUILD_NUMBER        33)
+    set(LLAMA_BUILD_NUMBER        37)
 endif()
 if (NOT DEFINED LLAMA_BUILD_COMMIT)
     set(LLAMA_BUILD_COMMIT        ${BUILD_COMMIT})
@@ -346,6 +352,38 @@ write_basic_package_version_file(
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/llama-config.cmake
               ${CMAKE_CURRENT_BINARY_DIR}/llama-config-version.cmake
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/llama)
+
+# --- Lumina: 应用图标（所有 exe 共用 logo/lumina-logo.ico） ----------------------
+if (WIN32 AND CMAKE_RC_COMPILER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/common/lumina-logo.ico")
+    set(LUMINA_ICON_RC "${CMAKE_CURRENT_BINARY_DIR}/lumina-icon.rc")
+    file(WRITE "${LUMINA_ICON_RC}" "IDI_ICON1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/common/lumina-logo.ico\"
+")
+
+    set(_lumina_dirs "${CMAKE_CURRENT_SOURCE_DIR}")
+    set(_lumina_all "${CMAKE_CURRENT_SOURCE_DIR}")
+    while (_lumina_dirs)
+        set(_lumina_next "")
+        foreach(_d IN LISTS _lumina_dirs)
+            get_property(_subs DIRECTORY "${_d}" PROPERTY SUBDIRECTORIES)
+            list(APPEND _lumina_next ${_subs})
+        endforeach()
+        list(APPEND _lumina_all ${_lumina_next})
+        set(_lumina_dirs "${_lumina_next}")
+    endwhile()
+
+    set(_lumina_n 0)
+    foreach(_d IN LISTS _lumina_all)
+        get_property(_tgts DIRECTORY "${_d}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(_t IN LISTS _tgts)
+            get_target_property(_type ${_t} TYPE)
+            if (_type STREQUAL "EXECUTABLE")
+                target_sources(${_t} PRIVATE "${LUMINA_ICON_RC}")
+                math(EXPR _lumina_n "${_lumina_n} + 1")
+            endif()
+        endforeach()
+    endforeach()
+    message(STATUS "Lumina: embedded application icon into ${_lumina_n} executables")
+endif()
 
 configure_file(cmake/llama.pc.in
         "${CMAKE_CURRENT_BINARY_DIR}/llama.pc"

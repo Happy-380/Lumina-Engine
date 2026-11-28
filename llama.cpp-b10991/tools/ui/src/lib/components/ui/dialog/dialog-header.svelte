@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { cn, type WithElementRef } from '$lib/components/ui/utils';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
@@ -37,7 +38,7 @@
 		>
 			<XIcon />
 
-			<span class="sr-only">Close</span>
+			<span class="sr-only">{t('Close')}</span>
 		</DialogPrimitive.Close>
 	{/if}
 </div>

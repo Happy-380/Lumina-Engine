@@ -9,7 +9,135 @@
 
 ---
 
-## Build 33（本次）：PrismML `prism.hadamard.*` 权重旋转支持（Ternary Bonsai Q2_0 / mmproj）
+## Build 37（本次）：原生 C++ 桌面 MCP 工具
+
+### 1. 背景
+
+Build 36 之前的 MCP 只能靠两种外部件：上游的 `--mcp-servers-config`（stdin/stdout 子进程客户端）
+以及 WebUI 侧的浏览器 MCP 客户端（要自己起 HTTP MCP 服务）。桌面自动化则要装 Python 的
+Windows-MCP（`uvx windows-mcp serve`，Python 3.14+）。Build 37 把这一层搬进项目本身。
+
+### 2. 实现
+
+新增 `tools/mcp-win/`：
+
+| 文件 | 作用 |
+| --- | --- |
+| `mcp-win.h` | 公开 API：`configure` / `tools_list_json` / `call_tool_json` / `handle_message` |
+| `mcp-win.cpp` | 18 个工具（Win32 + GDI+ 截屏、SendInput、剪贴板、`CreateProcessW` 管道 shell、文件/目录/进程）+ POSIX 子集 + 危险命令策略 + JSON-RPC 2.0 方法分发（`initialize` / `ping` / `tools/list` / `tools/call` / `resources/*` / `prompts/*` / `logging/setLevel`） |
+| `main.cpp` | stdio 服务器 + `--list-tools` / `--call` / `--selftest` |
+| `CMakeLists.txt` | 静态库 `mcp-win`（被 server 与 winmcp 共用）+ 可执行 `llama-winmcp`（交付名 `Lumina-Engine-winmcp.exe`） |
+
+接线（三处共用一份代码）：
+
+- `tools/server/server-tools.cpp`：`server_win_tool`（`type()="win"`，名字 `win_<tool>`），
+  `server_tools::setup(..., bool win_tools)` 在 `--win-tools` 时按 `tools_list_json()` 逐个注册；
+  `invoke()` 把 MCP 的 `content[]` 文本拼成 `/tools` 契约的 `plain_text_response`（图片部分标注为占位）。
+- `tools/server/server.cpp`：`POST /mcp`（std::make_unique 响应；通知返回 202 空体；`GET /mcp` 给 405 + `Allow: POST`），
+  `--win-tools` 时同时把 `/tools` 打开；未启用时 `/mcp` 返回 403。
+- `tools/server/server-context.cpp`：`/props` 新增 `win_tools{enabled, endpoint, input, dangerous, dry_run, tools[]}`，
+  WebUI 据此渲染「内置 Windows 工具」卡片。
+- `common/arg.cpp`：`--win-tools`（默认关）、`--win-tools-input/--no-win-tools-input`、
+  `--win-tools-dangerous`、`--win-tools-dry-run`、`--win-tools-screenshot-width`、`--win-tools-log`；
+  `--win-tools` 也参与「默认把 `--cors-origins` 收到 localhost」的安全分支。
+
+### 3. 安全默认值
+
+| 拦截面 | 规则 |
+| --- | --- |
+| 命令 | `shutdown` / `restart-computer` / `stop-computer` / `logoff` / `bcdedit` / `diskpart` / `vssadmin` / `wbadmin` / `reg add|delete|import` / `regedit` / `set-executionpolicy` / `net user` / `net localgroup` / `sc stop|delete` / `stop-service` / `set-service` / `disable-netadapter` / `netsh int...` / `set-mppreference` / `set-netfirewallprofile` / `powercfg` / `ms-settings:` / `services.msc` / `diskmgmt` / `devmgmt` / `gpedit` / `secpol` / `lusrmgr` 等 |
+| 文件 | `%WINDIR%` 下、`System Volume Information`、`$Recycle.Bin`、`system32` 的写入 |
+| 输入 | `--no-win-tools-input` → 鼠标/键盘/剪贴板写全部拒绝；`--win-tools-dry-run` → 只报告 |
+| 体积 | 单次工具文本 ≤ 256 KB；截图默认 1280 宽（`max_width` 可调，160–4096） |
+
+### 4. 验证（本机 i5-10400 / 8 GB / Windows 11）
+
+| 项目 | 结果 |
+| --- | --- |
+| `Lumina-Engine-winmcp.exe --selftest` | `system_info` / `list_windows` / `shell`（`echo` 真实执行，`exit_code=0`）/ `read_file` / `list_dir` / `list_processes`：6 工具 0 失败 |
+| stdio JSON-RPC | `initialize` → `lumina-winmcp 1.0.0`；`tools/list` → 18；`screenshot`（screen, max_width 640）→ PNG 640×360 / 495 KB / 头正确；`shell shutdown /s /t 0` → `isError=true` |
+| `POST /mcp`（服务器内） | `initialize` / `tools/list`(18) / `tools/call system_info` 均 200；危险命令 `isError`；`--no-win-tools-input` 下 `click` 被拒 |
+| Qwen3.5-0.8B + mmproj + stage5 LoRA | 「现在电脑上开了哪些窗口？」→ `win_list_windows({})`；「D:/Lumina-Engine/README.md 的前 200 个字节是什么？」→ `win_read_file({"path": ...})`；工具结果回灌后模型按真实数据作答 |
+| `bench/test_mcp_win.py` | MCP 握手 4 项 + 3 条端到端用例 → `RESULT: PASS` |
+| 回归 | 同一模型的 `mtmd-cli` 视觉链路、`/props`、`/tools`、WebUI 静态资源均正常 |
+
+**0.8B 模型的实测口径**（重要）：工具目录只给 1 个时稳定触发；给 5 个时模型会长时间自我推理直到
+`finish_reason=length`；**问句**（“…是什么？”/“哪些…？”）触发调用，陈述句（“列出…”）倾向直接编造答案。
+这是 0.8B 模型本身的能力边界，与 MCP 实现无关；`bench/test_mcp_win.py` 用问句 + 单工具固定住了用例。
+
+### 5. 已知限制
+
+- `screenshot` 的窗口模式依赖 `PrintWindow`，全屏独占的 DirectX 窗口会退化成屏幕区域拷贝。
+- 只做了 stdio 与简单 HTTP（JSON 响应）；MCP 的 SSE 流式响应与 `Mcp-Session-Id` 会话恢复未实现。
+- POSIX 后端只有 shell/文件/进程/等待，鼠标键盘与截屏为 Windows 专属。
+
+---
+
+## Build 36（历史）：WebUI 多语言 + 图标缓存穿透 + logo 尺寸
+
+
+- **i18n**：新增 `src/lib/i18n/index.ts`（键=英文原文，未收录回退英文；语言顺序 `?lang=` → localStorage →
+  `navigator.language`，中文系统自动中文）。接入：设置项 67 `label` + 61 `help` + 7 分区 `title`、
+  侧边栏 tooltip、标签页文案、搜索框 placeholder、会话列表标题，词典 137 条。
+- **图标**：`favicon.ico`/`favicon.svg`/`apple-touch-icon` 链接加 `?v=36`（文件内容早已是新图，之前是浏览器强缓存）；
+  实测 `/favicon.ico` = 2,464 B / 48×48 / 新角色图。
+- **尺寸/居中**：`Logo.svelte` 里 svg 原本写死 `var(--size, 1rem)`，调用给的 `h-7 w-7` 只在外层 div 上生效 →
+  图标恒为 16px 且贴左上角。改成 `width/height: 100%` 铺满容器，侧边栏 `h-8 w-8`；无头截图确认居中填满。
+- **白屏根因 1**：首版漏了 3 个 Svelte 组件的 `import { t } from '$lib/i18n'`（`ReferenceError: t is not defined`）；
+  同时 `/tmp` 里的 `python -m http.server` 把 `tools/ui/dist` 当工作目录，`vite build` 清理该目录时报 `EPERM`，
+  导致 server 嵌进去的还是旧 bundle。
+- **白屏根因 2（用户端仍白）**：PWA **Service Worker** 把坏版本的 precache 留在浏览器里，页面正文空白但 tab 图标已是新图
+  → 典型的 SW 混合缓存。修法：`SVELTEKIT_PWA_OPTIONS` 加 **`selfDestroying: true`**（生成的 `sw.js` 会
+  `skipWaiting` → 注销自己 → 清 caches → 重载页面，之后完全走网络），并把 `scripts/ui-assets.cmake` 对
+  `workbox[hash].js` 的强制校验改为注释（我们不再发 workbox 运行时）。重建后 `/sw.js` 只有 284 B，
+  无头 Edge 截图确认 `你好 / 输入消息，或上传文件开始对话` 正常渲染。
+- **多语言补全**：从 111 个组件自动提取 328 条英文候选项，词典扩到 297+ 条、363 处包 `t()`；另修
+  `settings.constants.ts` 的 HTML 模板帮助（API Key，按语言二选一）、`ATTACHMENT_TOOLTIP_TEXT`、
+  命令/提示词选择器 `srLabel`。无头浏览器扫 DOM 复核：主界面仅剩 `Qwen3.5`（模型名）与第三方 toast 的
+  `Notifications alt+T`，设置面板另加 `--api-key`（代码字面量）。
+- **构建稳定性**：`vite.config.ts` 新增 `luminaEnsureSsrOutDir` 插件，解决 `@vite-pwa/sveltekit` 写
+  `sw.js` 时的 `ENOENT`（清理 `.svelte-kit` 后必现）。
+- **布局**：设置面板底栏原来是无背景的 `sticky bottom-0`，滚动正文会从下方透出。第一次加背景仍有缝（`Dialog.Content`
+  的 `md:p-6` 底部内边距让 sticky 贴不到底），最终改为**结构性修复**：`Dialog.Content` 加 `overflow-hidden` 并去掉底部内边距，
+  内容列 `min-h-0 overflow-y-auto` 独立滚动，Footer 变成 flex 列最后一项（`shrink-0` + `border-t` + 背景）。
+  CDP 实测「底栏下沿 − 对话框下沿 = 1px（边框）」，截图确认无透出。顺带把"恢复默认"确认弹窗的说明接入 `t()`。
+  **最终定稿**：`SettingsChat` 根节点原来是 `h-full`，在 flex 列父容器里等于父容器全高，加上标题栏就溢出并被 `overflow-hidden` 裁掉
+  （底栏在长页面消失、内容也不滚动）。改成 `flex-1 min-h-0`（根节点 + 内容行），7 个分区在 1400×820 与 430×780 下全部验证：
+  底栏始终可见、内容能滚到底。
+- **交付**：双树重编 0 error，55 文件，`build 36`。
+
+---
+
+## Build 35（历史）：品牌替换 + 内置 WebUI 中文界面
+
+| 项 | 内容 |
+| --- | --- |
+| 资产 | `logo/9.png`（1536²）→ 圆形抠图（圆心 (768.5,768.5)、r=566、4× 超采样、1.2px 羽化、外圈近白像素按距离衰减 alpha），**"豆包 AI 生成"水印在圆外 → alpha 0**；紧贴裁切后导出 1024/512/256/128/64/32 PNG + 多尺寸 ICO |
+| exe 图标 | `common/lumina-logo.ico`；顶层 `CMakeLists.txt` 加 `enable_language(RC OPTIONAL)` + 递归 `target_sources(lumina-icon.rc)` → 21 个可执行目标全部内嵌；MSVC / Clang 两棵树都通过 |
+| WebUI | `logo.svg`/`favicon*.svg` 改为内嵌 PNG 的 SVG（非矢量重绘）；`pwa-assets-generator` 重新产出 favicon/pwa/maskable/apple-touch/splash |
+| 标题与中文 | `APP_NAME` = `Lumina 引擎`；搜索页标题 `搜索 · Lumina 引擎`；`lang=zh-CN`；主界面文案中文化 |
+| 内置 UI | `configure-*.bat` 加 `-DLLAMA_BUILD_UI=ON -DLLAMA_USE_PREBUILT_UI=OFF`（本地 dist，不下载 HF 预编译包），server 自带 WebUI |
+| 验证 | 21 个 RC 对象、55 文件、全部 `build 35`；`/favicon.svg` 含 base64 图片；`index.html lang=zh-CN`；bundle 内含 `Lumina 引擎`、`新对话` |
+
+---
+
+## Build 34（历史）：训练器整段渲染 —— system / 工具结果对话可训
+
+**背景**：训练器逐条渲染以标记 assistant span；Qwen3.5 模板在"还没有 user 提问"时抛
+`No user query found in messages`，于是**首条是 system 的对话被整份丢弃**，`<tool_response>` 同样被拒 ——
+"系统提示 + 工具清单"的训练数据根本进不来（工具调用因此一直停在基座水平：13 例只有 6–8 例合规）。
+
+| 项 | 内容 |
+| --- | --- |
+| 改动 | `tools/lumina-train/lumina-train.cpp`：`--no-mask-history` 路径改为 `common_chat_templates_apply()` 整段渲染一次、全量可训；`mask_history` 路径不动；版本号 33 → 34（`CMakeLists.txt` / `rpc-server.cpp`） |
+| 数值影响 | **无**：同一条老数据命令，升级前后适配器 SHA-256 都是 `04690bf8…69bd72`，loss 序列逐位相同（2.91478 / 2.14063 / 2.10088 / 1.94716） |
+| 新数据 | `train_stage5.jsonl`（7,410 条，含 system + `<tool_response>`）**6,375,371 tokens / 0 skipped** |
+| 交付 | Clang + MSVC 双树重编，`assemble_bin.bat` → 55 文件，全部 `build 34` |
+| 分支 | 该修复先在 `C:\Lumina-Engine` 跑通，重放到本树并升 34；`C:\Lumina-Engine` 随后删除 |
+
+---
+
+## Build 33（历史）：PrismML `prism.hadamard.*` 权重旋转支持（Ternary Bonsai Q2_0 / mmproj）
 
 **背景**：`Ternary-Bonsai-2-2B-Q2_0.gguf`（`qwen35` 架构，`Q2_0` 三元量化）在 GGUF 里带了一组
 `prism.hadamard.*` 元数据：导出时对每个量化权重沿**输入维**乘了一个正交旋转

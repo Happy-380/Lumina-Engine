@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import ModelLoadHighlight from './ModelLoadHighlight.svelte';
 	import type { ModelItem } from './utils';
 	import { ChevronDown, Lightbulb, Loader2 } from '@lucide/svelte';
@@ -169,10 +170,7 @@
 <div class={['relative inline-flex flex-col items-end gap-1', className]}>
 	{#if ms.loading && ms.options.length === 0 && ms.isRouter}
 		<div class="flex items-center gap-2 text-xs text-muted-foreground">
-			<Loader2 class="h-3.5 w-3.5 animate-spin" />
-
-			Loading models…
-		</div>
+			<Loader2 class="h-3.5 w-3.5 animate-spin" />{t('Loading models…')}</div>
 	{:else if ms.options.length === 0 && ms.isRouter}
 		{#if currentModel}
 			<span
@@ -185,7 +183,7 @@
 				<MODEL_SELECTOR_ICON class="h-3.5 w-3.5 shrink-0" />
 			</span>
 		{:else}
-			<p class="text-xs text-muted-foreground">No models available.</p>
+			<p class="text-xs text-muted-foreground">{t('No models available.')}</p>
 		{/if}
 	{:else}
 		{@const selectedOption = ms.getDisplayOption()}
@@ -234,7 +232,7 @@
 											modelId={selectedOption.model}
 										/>
 									{:else}
-										<span class="min-w-0 font-medium">Select model</span>
+										<span class="min-w-0 font-medium">{t('Select model')}</span>
 									{/if}
 
 									{#if reasoning.isReasoningActive}
@@ -279,7 +277,7 @@
 									modelId={selectedOption.model}
 								/>
 							{:else}
-								<span class="min-w-0 flex-1 truncate text-muted-foreground">No model</span>
+								<span class="min-w-0 flex-1 truncate text-muted-foreground">{t('No model')}</span>
 							{/if}
 						</DropdownMenu.SubTrigger>
 
@@ -289,7 +287,7 @@
 								isEmpty={ms.filteredOptions.length === 0 && ms.isCurrentModelInCache}
 								onSearchChange={(v) => ms.setSearchTerm(v)}
 								onSearchKeyDown={handleSearchKeyDown}
-								placeholder="Search models..."
+								placeholder={t('Search models...')}
 								searchValue={ms.searchTerm}
 							>
 								<div class="models-list">
@@ -310,7 +308,7 @@
 									{/if}
 
 									{#if ms.filteredOptions.length === 0}
-										<p class="px-4 py-3 text-sm text-muted-foreground">No models found.</p>
+										<p class="px-4 py-3 text-sm text-muted-foreground">{t('No models found.')}</p>
 									{/if}
 
 									{#snippet modelOption(item: ModelItem, hideOrgName: boolean)}

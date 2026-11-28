@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Check, X } from '@lucide/svelte';
 	import { ChatMessageActionIcons, MarkdownContent } from '$lib/components/app';
 	import { Button } from '$lib/components/ui/button';
@@ -76,7 +77,7 @@
 </script>
 
 <div
-	aria-label="System message with actions"
+	aria-label={t('System message with actions')}
 	class="group flex flex-col items-end gap-3 md:gap-2 {className}"
 	role="group"
 >
@@ -90,17 +91,14 @@
 					editCtx.setContent(e.currentTarget.value);
 				}}
 				onkeydown={handleEditKeydown}
-				placeholder="Edit system message..."
+				placeholder={t('Edit system message...')}
 				style="max-height: var(--max-message-height);"
 				value={editCtx.editedContent}
 			></textarea>
 
 			<div class="mt-2 flex justify-end gap-2">
 				<Button class="h-8 px-3" onclick={editCtx.cancel} size="sm" variant="outline">
-					<X class="mr-1 h-3 w-3" />
-
-					Cancel
-				</Button>
+					<X class="mr-1 h-3 w-3" />{t('Cancel')}</Button>
 
 				<Button
 					class="h-8 px-3"
@@ -108,10 +106,7 @@
 					onclick={editCtx.save}
 					size="sm"
 				>
-					<Check class="mr-1 h-3 w-3" />
-
-					Save
-				</Button>
+					<Check class="mr-1 h-3 w-3" />{t('Save')}</Button>
 			</div>
 		</div>
 	{:else}
@@ -162,9 +157,7 @@
 										class="rounded-full px-4 py-1.5 text-xs shadow-md"
 										size="sm"
 										variant="outline"
-									>
-										Show full system message
-									</Button>
+									>{t('Show full system message')}</Button>
 								</div>
 							{/if}
 						</div>
@@ -179,9 +172,7 @@
 									}}
 									size="sm"
 									variant="outline"
-								>
-									Collapse System Message
-								</Button>
+								>{t('Collapse System Message')}</Button>
 							</div>
 						{/if}
 					</Card>

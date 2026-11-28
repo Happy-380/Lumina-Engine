@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { Check, Info, Lightbulb, LightbulbOff } from '@lucide/svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Tooltip from '$lib/components/ui/tooltip';
@@ -22,10 +23,7 @@
 			class="text-sm inline-flex gap-2 {!reasoning.isReasoningActive
 				? 'text-muted-foreground'
 				: ''}"
-		>
-			Reasoning
-
-			<span class="capitalize text-muted-foreground">
+		>{t('Reasoning')}<span class="capitalize text-muted-foreground">
 				{reasoning.currentEffort}
 			</span>
 		</span>
@@ -65,7 +63,7 @@
 						</Tooltip.Trigger>
 
 						<Tooltip.Content side="left">
-							<p>Maximum reasoning effort with extended context usage</p>
+							<p>{t('Maximum reasoning effort with extended context usage')}</p>
 						</Tooltip.Content>
 					</Tooltip.Root>
 				{/if}
