@@ -100,7 +100,7 @@ int main(int argc, char ** argv) {
         return 0;
     }
     if (version) {
-        std::printf("Lumina-Engine-winmcp %s (native MCP server, build 37)\n", mcp_win::version().c_str());
+        std::printf("Lumina-Engine-winmcp %s (native MCP server, build 39)\n", mcp_win::version().c_str());
         return 0;
     }
 

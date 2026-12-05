@@ -216,3 +216,55 @@ D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4B
 5. 上下文 `-c` 会向上取整到 256 的倍数（本文的 8192/2048 已对齐），且必须满足 `-c % -b == 0` 与 `-b % -ub == 0`（如 `-c 8192 -b 2048 -ub 128`）。数据总量必须显著大于 `-c`，否则会报“训练数据过短”。
 6. **长上下文能力**：主要由 stage1/stage2 的 `-c` 决定，本文已用官方配置的 `-c 8192`；若内存允许可提高到 `-c 16384` 甚至 `-c 32768`（模型上限 32768，stage1 的 p99 ≈ 16.9K）。提高 `-c` 会增加注意力计算与 KV 缓存，但不会成倍改变每步耗时。
 7. 若目录非默认，检查点会写在 `-o` 所在目录；可用 `--checkpoint-dir` 单独指定。
+
+---
+
+## 9. LuminaLite-V1：合并 + WSP 后的续训（2026-11-29）
+
+`D:61029` 这条线的第 6 轮不再是"在基座 + 旧适配器上再叠一层 LoRA"，而是：
+
+1. **合并** stage5 适配器到基座（`export-lora --lora-scaled …:0.25`，实际 scale = 0.5），
+   先转 F16 再单次量化，得到 `model/LuminaLite-V1-Q4_K_M.gguf`（元数据 `general.name/basename =
+   LuminaLite-V1`，`general.author/organization = Lumina Team`）。
+2. **WSP**（refusal-direction 正交投影，λ=0.7，51 个张量：`token_embd` / `attn_output` / `ssm_out` /
+   `ffn_down`），拒答率 80% → 5%，PPL +4.5%；做法与全部数字见
+   `D:61029ench\REPORT_STAGE5_WSP.md`。
+3. **续训**在 WSP 后的**合并权重**上做新的 LoRA（不带 `--init-lora`）：
+
+```bat
+D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe ^
+  -m "D:61029\model\LuminaLite-V1-Q4_K_M.gguf" ^
+  --dataset "D:61029\dataset	rain_stage6v2.jsonl" ^
+  --dataset-val "D:61029\datasetal_stage6v2.jsonl" ^
+  --dataset-stride 65536 -c 65536 -b 128 -ub 64 --cpu-cores 12 ^
+  -lr 1e-4 --epochs 1 -lora-rank 16 -lora-alpha 32 --no-mask-history ^
+  -lora-targets "attn_qkv,attn_q,attn_k,attn_v,attn_output,ffn_gate,ffn_up,ffn_down" ^
+  --save-steps 200 --save-every-epochs 1 --keep-last 3 ^
+  -o "D:61029\out\lumina_v1_s6v2.lora.gguf"
+```
+
+数据集 `train_stage6v2.jsonl` ≈ **6.37 M tokens / 5,966 条**（`dataset/make_stage6_v2.py`）：
+
+| 组成 | 条数 | tokens | 备注 |
+| --- | ---: | ---: | --- |
+| nemotron 超长竞技编程 CoT | 13 | 1.70 M | ≥460 KB 的记录，64K 窗口切成 2–3 段 |
+| 工具调用 v2 | 1,990 | 1.76 M | `dataset/make_tool_v2.py`：先 `<think>` 再决策、`</think>` 后**紧跟** `<tool_call>`、~20% 不调用负样本、串行/并行/报错重试/查不到就弃权 |
+| 身份 / 抗幻觉 | 400 | 0.03 M | `dataset/make_identity.py`：身份 = LuminaLite-V1 / Lumina Team，"不知道就说不知道"，"别顺着错误前提" |
+| RAG 检索（硬负例 + 弃权） | 1,354 | 1.22 M | stage4/5 的检索对话 |
+| 8k/16k/32k 混合长文 | 99 | 0.82 M | 保住 ≥16K 长对话能力 |
+| 8000x 短对话 / CoT | 1,230 | 0.68 M | 短样本撑住 GSM8K 风格 |
+| v41-sft | 880 | 0.19 M | 分布补充 |
+
+64K 窗口：短样本阶段约 2.3 s/step，切到超长 CoT 后约 9 s/step，整轮是**十天量级**；
+每 200 步一个 checkpoint（`--keep-last 3`），换档/重启都由 `--resume` 续上，最多丢 200 步。
+
+**线程看守**：`dataset/watch_threads.sh`（无人值守，换档方式 = kill 当前进程 + `--resume`）
+
+| 时段 | 线程 | `--cpu-cores` |
+| --- | --- | ---: |
+| 07:30–21:30 | 6 | 6 |
+| 21:30–次日 07:30 | 全核 | 12 |
+
+看守每 2 分钟检查一次：进程不在就按当前时段重启；时段与 `out/_train.cores` 不一致就 kill 后按新档位
+`--resume`；看到 `out/lumina_v1_s6v2.lora.gguf`（整轮结束产物）已写出且进程退出则自行退出。
+日志：`bench/logs/watchdog.log`（换档记录）+ `bench/logs/train_s6v2.log`（训练本体）。

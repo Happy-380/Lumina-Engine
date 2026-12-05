@@ -165,7 +165,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/common.cmake)
 
 if (NOT DEFINED LLAMA_BUILD_NUMBER)
     # Lumina-Engine release identity (independent of the upstream git history)
-    set(LLAMA_BUILD_NUMBER        37)
+    set(LLAMA_BUILD_NUMBER        39)
 endif()
 if (NOT DEFINED LLAMA_BUILD_COMMIT)
     set(LLAMA_BUILD_COMMIT        ${BUILD_COMMIT})
@@ -359,6 +359,28 @@ if (WIN32 AND CMAKE_RC_COMPILER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/common/l
     file(WRITE "${LUMINA_ICON_RC}" "IDI_ICON1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/common/lumina-logo.ico\"
 ")
 
+    # Compile the icon resource ONCE, at configure time, with rc.exe directly.
+    #
+    # Two reasons not to use CMake's RC language rule here:
+    #  * `cmake -E cmake_llvm_rc` calls rc.exe with an inherited TMP/TEMP; when those are not
+    #    valid Windows paths (e.g. a bash shell exporting TMP=/tmp) rc.exe fails with
+    #    "文件名、目录名或卷标语法不正确" and the whole build dies.
+    #  * the executables live in many subdirectories, and a GENERATED source whose producing
+    #    rule is defined in this (parent) directory silently does not get linked, so the icons
+    #    disappeared; building the .res before generation makes it an ordinary source file.
+    set(LUMINA_ICON_RES "${CMAKE_CURRENT_BINARY_DIR}/lumina-icon.res")
+    execute_process(
+        COMMAND "${CMAKE_RC_COMPILER}" /nologo /fo "${LUMINA_ICON_RES}" "${LUMINA_ICON_RC}"
+        RESULT_VARIABLE _lumina_rc_rc
+        OUTPUT_VARIABLE _lumina_rc_out
+        ERROR_VARIABLE  _lumina_rc_err)
+    if (_lumina_rc_rc EQUAL 0 AND EXISTS "${LUMINA_ICON_RES}")
+        message(STATUS "Lumina: application icon compiled to ${LUMINA_ICON_RES}")
+    else()
+        message(WARNING "Lumina: rc.exe failed (${_lumina_rc_rc}): ${_lumina_rc_err} -- executables will ship without an icon")
+        set(LUMINA_ICON_RES "")
+    endif()
+
     set(_lumina_dirs "${CMAKE_CURRENT_SOURCE_DIR}")
     set(_lumina_all "${CMAKE_CURRENT_SOURCE_DIR}")
     while (_lumina_dirs)
@@ -377,7 +399,11 @@ if (WIN32 AND CMAKE_RC_COMPILER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/common/l
         foreach(_t IN LISTS _tgts)
             get_target_property(_type ${_t} TYPE)
             if (_type STREQUAL "EXECUTABLE")
-                target_sources(${_t} PRIVATE "${LUMINA_ICON_RC}")
+                if (LUMINA_ICON_RES)
+                    # .res 直接进链接行（link.exe / lld-link 都吃 .res）；用 target_sources
+                    # 在父目录给子目录里的 target 加 .res 时，CMake 不报错但不会写进 build.ninja。
+                    target_link_options(${_t} PRIVATE "${LUMINA_ICON_RES}")
+                endif()
                 math(EXPR _lumina_n "${_lumina_n} + 1")
             endif()
         endforeach()

@@ -2,7 +2,7 @@
 """End-to-end test: the model calls the native desktop tools (Build 37).
 
 Flow (same as the WebUI):
-  1. GET  /tools                 -> tool catalog (win_* = native desktop tools)
+  1. GET  /tools                 -> tool catalog (native desktop tools)
   2. POST /v1/chat/completions   -> model emits tool_calls
   3. POST /tools                 -> execute the call in-process
   4. POST /v1/chat/completions   -> model answers using the tool result

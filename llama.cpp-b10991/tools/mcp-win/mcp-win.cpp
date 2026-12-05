@@ -1874,10 +1874,11 @@ std::vector<std::string> tool_names() {
 }
 
 std::string tools_list_json() {
+    const std::string prefix = get_opt().tool_prefix;
     json tools = json::array();
     for (const auto & t : catalog()) {
         tools.push_back(json{
-            {"name", t.name},
+            {"name", prefix + t.name},
             {"title", t.title},
             {"description", t.description},
             {"inputSchema", t.schema()},
@@ -1892,7 +1893,9 @@ std::string tools_list_json() {
 }
 
 std::string call_tool_json(const std::string & name, const std::string & arguments_json) {
-    const tool_entry * entry = find_entry(name);
+    const std::string prefix = get_opt().tool_prefix;
+    const std::string bare = (!prefix.empty() && name.rfind(prefix, 0) == 0) ? name.substr(prefix.size()) : name;
+    const tool_entry * entry = find_entry(bare);
     json reply;
     if (!entry) {
         log_call(name, arguments_json, "unknown-tool");

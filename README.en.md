@@ -4,7 +4,7 @@
 
 > A Windows x86-64 inference / compression / training engine built on llama.cpp b-10991: dedicated CPU kernels for **Bonsai Q1_0**, support for the **PrismML ternary (Q2_0) `prism.hadamard.*` weight rotation**, plus **Vulkan acceleration, automatic device policy, lossless compression, and QLoRA training** for a wider range of models.
 
-![Build](https://img.shields.io/badge/build-36-blue)
+![Build](https://img.shields.io/badge/build-39-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -36,7 +36,8 @@ Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "Hello, introduce yourself." -n 12
 - [Optimization scope](#optimization-scope)
 - [Quick start](#quick-start)
 - [Common workflows](#common-workflows)
-- [Desktop MCP tools (Build 37)](#desktop-mcp-tools-build-37)
+- [Desktop MCP tools (Build 37+)](#desktop-mcp-tools-build-37)
+- [Qwen3.5 tool-call parsing (Build 39)](#qwen35-tool-call-parsing-build-39)
 - [Benchmarks](#benchmarks)
 - [Automatic device policy (CPU / GPU)](#automatic-device-policy-cpu--gpu)
 - [Compatibility](#compatibility)
@@ -346,6 +347,28 @@ See `HANDOFF.md` § Build 33 for the full A/B matrix and the two pitfalls hit on
 
 ---
 
+## Qwen3.5 tool-call parsing (Build 39)
+
+Build 39 relaxes the native Qwen3.5 XML tool-call grammar to what models actually emit:
+
+| Before (required) | Since Build 39 (optional) |
+| --- | --- |
+| `<tool_call>
+` | newline/blank space after `<tool_call>` |
+| `<function=name>
+` | newline/blank space after `>` |
+| `<parameter=k>
+v
+</parameter>
+` | whitespace around the parameter tags (`<parameter=k>v</parameter>` parses too, and no newline leaks into the value) |
+| `</function>
+` | newline/blank space after `</function>` |
+| multiple calls only with `parallel_tool_calls=true` | a burst of `<tool_call>` blocks is always parsed in full (clients run them in order) |
+
+A `<tool_call>` inside `<think>` (thinking mode) ends the reasoning there and still yields `tool_calls`.
+Verification: `bench/test_tool_parse.py` (server with `--jinja`; thinking on/off, single call, parallel,
+`parallel_tool_calls=false`, no-call, no tools, and the built-in MCP `win_list_windows` end to end).
+
 ## Desktop MCP tools (Build 37)
 
 The engine ships a set of desktop automation tools implemented **natively in C++** and exposed over
@@ -355,8 +378,9 @@ The engine ships a set of desktop automation tools implemented **natively in C++
 | Entry point | How to use |
 | --- | --- |
 | Standalone stdio server | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe` (any MCP client can attach) |
-| Embedded in the server | `Lumina-Engine-server.exe ... --win-tools`; `GET /tools` lists `win_*`, the model calls them |
-| MCP over HTTP | `POST /mcp` (streamable HTTP JSON-RPC); the WebUI MCP panel discovers "Built-in Windows tools" |
+| Embedded in the server | `Lumina-Engine-server.exe ... --win-tools`; `GET /tools` lists the tools, the model calls them |
+| MCP over HTTP | `--win-mcp` (**default off**) exposes `POST /mcp`; only then the WebUI MCP panel shows "Built-in Windows tools" |
+| Chat CLI | `Lumina-Engine-cli.exe ... --mcp` (**default off**) lets the CLI call the tools listed by `GET /tools` itself |
 
 ```bat
 cd /d C:\Lumina-Engine\Lumina-Engine-Bin
@@ -365,19 +389,25 @@ REM 1) self-check: read-only tools, input disabled
 Lumina-Engine-winmcp.exe --selftest
 Lumina-Engine-winmcp.exe --list-tools
 
-REM 2) embedded tools (input disabled for a safe first run)
+REM 2) embedded tools (input disabled for a safe first run; no --win-mcp = no MCP endpoint)
 Lumina-Engine-server.exe -m ..\Qwen3.5-0.8B-Q4_K_M.gguf ^
   --mmproj ..\mmproj-Qwen3.5-0.8B-f16.gguf --lora ..\out\qwen35_stage5.lora.gguf ^
-  --win-tools --no-win-tools-input -c 4096
+  --win-tools --no-win-tools-input -c 8192
 
-REM 3) MCP handshake (same implementation as stdio)
+REM 2b) chat CLI with its own tool loop (default off)
+Lumina-Engine-cli.exe -m ..\Qwen3.5-0.8B-Q4_K_M.gguf --mcp -c 8192
+
+REM 3) MCP handshake (needs --win-mcp; same implementation as stdio)
 curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
 ```
 
-18 tools: `system_info`, `list_windows`, `focus_window`, `launch_app`, `screenshot`, `click`, `move`,
-`scroll`, `type_text`, `press_keys`, `clipboard_read`, `clipboard_write`, `shell`, `read_file`,
-`write_file`, `list_dir`, `list_processes`, `wait`.
+18 tools: `win_system_info`, `win_list_windows`, `win_focus_window`, `win_launch_app`, `win_screenshot`,
+`win_click`, `win_move`, `win_scroll`, `win_type_text`, `win_press_keys`, `win_clipboard_read`,
+`win_clipboard_write`, `win_shell`, `win_read_file`, `win_write_file`, `win_list_dir`,
+`win_list_processes`, `win_wait`. `/tools` and MCP `tools/list` use the **same names**, so a client that
+reads both still sees each tool once; the standalone `Lumina-Engine-winmcp.exe` uses the names without
+the prefix.
 
 Safe defaults: power state, system settings, registry, service and account changes, plus writes under
 `%WINDIR%`, are **refused** unless `--win-tools-dangerous` is given; `--no-win-tools-input` disables
@@ -600,7 +630,8 @@ No. The Q1_0-specific kernels only affect 1-bit models; the 14 CPU variants, Vul
 
 | Build | Highlights |
 |------:|------------|
-| **37** | Native C++ desktop MCP tools: 18 Win32/GDI+ tools (screenshot, windows, mouse, keyboard, clipboard, shell, files, processes), no Python and no child process - `Lumina-Engine-winmcp.exe` (stdio), `--win-tools` (registered in-process), `POST /mcp` (used by the WebUI) share one implementation; dangerous operations are refused by default |
+| **39** | Qwen3.5 tool-call parsing hardened: whitespace around `</parameter>` / `<function=…>` / `<tool_call>` is optional (compact XML parses, and no newline leaks into the value); a burst of `<tool_call>` blocks is parsed even with `parallel_tool_calls=false`; a call inside `<think>` cuts the reasoning correctly. Build side: the icon `.res` is compiled once and shared by every exe (no more `cmake -E cmake_llvm_rc`) |
+| 37 | Native C++ desktop MCP tools: 18 Win32/GDI+ tools (screenshot, windows, mouse, keyboard, clipboard, shell, files, processes), no Python and no child process - `Lumina-Engine-winmcp.exe` (stdio), `--win-tools` (registered in-process), `--win-mcp` (MCP endpoint, default off) and `Lumina-Engine-cli --mcp` (CLI tool loop, default off) share one implementation; `/tools` and MCP use the same tool names so nothing is sent twice; dangerous operations are refused by default |
 | **36** | WebUI i18n: automatic zh/en based on the system language (128 settings strings, sidebar, tabs); `?v=` on the favicon links to bust the cache; sidebar logo enlarged to 1.75rem |
 | 35 | Branding: every exe embeds the new icon, all WebUI logos/favicons/PWA icons use `logo/9.png` (cut out, watermark removed); page title `Lumina 引擎`, Chinese UI; the WebUI is now built into the server |
 | 34 | Trainer renders the whole conversation: chats starting with `system` (system prompt / tool list) or containing `<tool_response>` are now trainable — the template used to drop them with `No user query found in messages`; numerics on older data are bit-identical |

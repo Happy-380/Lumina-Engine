@@ -4635,12 +4635,14 @@ static json get_res_props(const server_context_meta & meta, const common_params 
         { "is_sleeping",                 is_sleeping },
         { "cors_proxy_enabled",          params.ui_mcp_proxy },
         { "win_tools",                   json {
-            {"enabled",   params.win_tools},
-            {"endpoint",  params.win_tools ? "/mcp" : ""},
+            {"enabled",   params.win_tools || params.win_mcp},
+            {"server_tools", params.win_tools},
+            {"mcp",       params.win_mcp},
+            {"endpoint",  params.win_mcp ? "/mcp" : ""},
             {"input",     params.win_tools_allow_input},
             {"dangerous", params.win_tools_allow_dangerous},
             {"dry_run",   params.win_tools_dry_run},
-            {"tools",     params.win_tools ? json(mcp_win::tool_names()) : json::array()},
+            {"tools",     (params.win_tools || params.win_mcp) ? json(mcp_win::tool_names()) : json::array()},
         } },
     };
     if (params.use_jinja) {

@@ -6,7 +6,6 @@
 #include "base64.hpp"
 #include "log.h"
 #include "console.h"
-
 #include "json.h"
 
 #include <algorithm>
@@ -21,6 +20,7 @@ using json = common_json;
 struct cli_context_impl {
     json messages      = json::array();
     json pending_media = json::array(); // staged multimodal content parts
+    json tools         = json::array(); // tool definitions fetched from /tools (empty = tools off)
 };
 
 cli_context::cli_context(const common_params & params) : params(params), impl(new cli_context_impl()) {}
@@ -162,6 +162,11 @@ bool cli_context::init() {
 
     fetch_server_props();
 
+    // Build 37: --mcp turns the chat loop into a (small) agent loop
+    if (params.win_tools) {
+        fetch_tool_catalog();
+    }
+
     if (!params.out_file.empty()) {
         output_file.emplace(params.out_file);
         if (!output_file->is_open()) {
@@ -267,6 +272,84 @@ bool cli_context::list_and_ask_models() {
     return true;
 }
 
+void cli_context::fetch_tool_catalog() {
+    try {
+        json tools = json::parse(client.get("/tools"));
+        if (!tools.is_array()) {
+            return;
+        }
+        for (const auto & t : tools) {
+            if (t.contains("definition")) {
+                impl->tools.push_back(t.at("definition"));
+            }
+        }
+        if (!impl->tools.empty()) {
+            ui::show_info(string_format("\n[MCP tools enabled: %d tool(s) from /tools]\n", (int) impl->tools.size()));
+        }
+    } catch (const std::exception & e) {
+        // a server without tools answers 403 here; that is not fatal
+        ui::show_info(string_format("\n[MCP tools unavailable: %s]\n", e.what()));
+    }
+}
+
+// run every tool call the model asked for, print a one-line summary and append
+// the results as ``role: tool`` messages so the next turn can use them
+bool cli_context::run_tool_calls(const json & tool_calls) {
+    for (const auto & call : tool_calls) {
+        std::string name;
+        std::string args = "{}";
+        std::string id;
+        try {
+            id   = call.value("id", std::string());
+            name = call.at("function").value("name", std::string());
+            args = call.at("function").value("arguments", std::string("{}"));
+        } catch (...) {
+            continue;
+        }
+        if (name.empty()) {
+            continue;
+        }
+
+        ui::show_info(string_format("\n[tool] %s(%s)\n", name.c_str(), args.c_str()));
+
+        std::string result_text;
+        try {
+            json params_json = json::parse_no_throw(args);
+            if (params_json.is_discarded()) {
+                params_json = json::object();
+            }
+            json req = {
+                {"tool",   name},
+                {"params", std::move(params_json)},
+            };
+            json res = json::parse(client.post("/tools", req.dump()));
+            if (res.contains("error")) {
+                result_text = "error: " + res.at("error").dump();
+            } else if (res.contains("plain_text_response")) {
+                result_text = res.at("plain_text_response").get<std::string>();
+            } else {
+                result_text = res.dump();
+            }
+        } catch (const std::exception & e) {
+            result_text = std::string("error: ") + e.what();
+        }
+
+        std::string preview = result_text;
+        std::replace(preview.begin(), preview.end(), '\n', ' ');
+        if (preview.size() > 200) {
+            preview = preview.substr(0, 200) + "...";
+        }
+        ui::show_info("[tool result] " + preview + "\n");
+
+        impl->messages.push_back({
+            {"role",          "tool"},
+            {"tool_call_id",  id.empty() ? std::string("call_0") : id},
+            {"content",       result_text},
+        });
+    }
+    return true;
+}
+
 void cli_context::add_system_prompt() {
     if (!params.system_prompt.empty()) {
         impl->messages.push_back({
@@ -349,10 +432,22 @@ bool cli_context::generate_completion(generated_content & content_out, cli_timin
     if (!client.model.empty()) {
         body["model"] = client.model;
     }
+    if (!impl->tools.empty()) {
+        body["tools"] = impl->tools;
+    }
 
     bool stream_error = false;
 
     ui::assistant_turn a;
+
+    // streamed tool calls arrive as fragments: index/id once, then partial
+    // function name and argument strings, so they are accumulated per index
+    struct tool_acc {
+        std::string id;
+        std::string name;
+        std::string args;
+    };
+    std::map<int, tool_acc> tool_accs;
 
     std::string err = client.post_sse("/v1/chat/completions", body.dump(), should_stop, [&](const std::string & payload) {
         json chunk = json::parse_no_throw(payload);
@@ -391,9 +486,48 @@ bool cli_context::generate_completion(generated_content & content_out, cli_timin
                 a.push(ui::ASSISTANT_DISPLAY_MODE_CONTENT, text);
             }
         }
+        if (delta.contains("tool_calls") && delta.at("tool_calls").is_array()) {
+            for (const auto & tc : delta.at("tool_calls")) {
+                int index = 0;
+                try {
+                    index = tc.value("index", 0);
+                } catch (...) {
+                }
+                auto & acc = tool_accs[index];
+                try {
+                    if (tc.contains("id") && tc.at("id").is_string()) {
+                        acc.id = tc.at("id").get<std::string>();
+                    }
+                    if (tc.contains("function") && tc.at("function").is_object()) {
+                        const auto & fn = tc.at("function");
+                        if (fn.contains("name") && fn.at("name").is_string()) {
+                            acc.name += fn.at("name").get<std::string>();
+                        }
+                        if (fn.contains("arguments") && fn.at("arguments").is_string()) {
+                            acc.args += fn.at("arguments").get<std::string>();
+                        }
+                    }
+                } catch (...) {
+                }
+            }
+        }
     });
 
     cli_context::interrupted().store(false);
+
+    for (const auto & entry : tool_accs) {
+        const int index = entry.first;
+        const auto & acc = entry.second;
+        json call = {
+            {"id",   acc.id.empty() ? std::string("call_") + std::to_string(index) : acc.id},
+            {"type", "function"},
+            {"function", {
+                {"name",      acc.name},
+                {"arguments", acc.args.empty() ? std::string("{}") : acc.args},
+            }},
+        };
+        content_out.tool_calls.push_back(std::move(call));
+    }
 
     // always close an open reasoning block, even if the stream was cut short or an error happened
     a.finish();
@@ -623,7 +757,41 @@ int cli_context::run() {
 
         cli_timings timings;
         generated_content content;
-        const bool generated = generate_completion(content, timings);
+        bool generated = generate_completion(content, timings);
+
+        // Build 37: with --mcp, keep going while the model asks for tools. Each
+        // round records the assistant turn that requested them, runs the calls
+        // through POST /tools and appends the results, then asks the model again.
+        if (!impl->tools.empty()) {
+            constexpr int MAX_TOOL_ROUNDS = 8;
+            int rounds = 0;
+            while (generated && !content.tool_calls.empty() && rounds < MAX_TOOL_ROUNDS) {
+                rounds++;
+
+                json assistant_msg = {
+                    {"role",    "assistant"},
+                    {"content", content.content}
+                };
+                if (!content.reasoning.empty()) {
+                    assistant_msg["reasoning_content"] = content.reasoning;
+                }
+                assistant_msg["tool_calls"] = content.tool_calls;
+                impl->messages.push_back(std::move(assistant_msg));
+
+                if (output_file) {
+                    write_output_file("Assistant: [tool calls]\n");
+                }
+
+                run_tool_calls(content.tool_calls);
+
+                timings = cli_timings{};
+                content = generated_content{};
+                generated = generate_completion(content, timings);
+            }
+            if (rounds >= MAX_TOOL_ROUNDS) {
+                ui::show_info(string_format("\n[tool loop stopped after %d rounds]\n", MAX_TOOL_ROUNDS));
+            }
+        }
 
         // An empty assistant turn must never enter the history: the next request would then
         // carry a dangling "assistant with no content" message, which makes many models

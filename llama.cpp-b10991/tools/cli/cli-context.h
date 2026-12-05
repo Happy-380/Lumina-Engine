@@ -5,11 +5,15 @@
 #include "cli-client.h"
 #include "cli-server.h"
 
+#include "json.h"
+
 #include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
 #include <fstream>
+
+using json = common_json;
 
 struct cli_timings {
     double prompt_per_second    = 0.0;
@@ -55,9 +59,14 @@ private:
     struct generated_content {
         std::string reasoning;
         std::string content;
+        json tool_calls = json::array(); // Build 37: MCP tool calls emitted by the model
     };
     bool generate_completion(generated_content & content_out, cli_timings & timings);
     void fetch_server_props();
+    void fetch_tool_catalog();
+    // prints each call, runs it through POST /tools and appends the tool result
+    // messages; returns false when a call failed and the turn should be abandoned
+    bool run_tool_calls(const json & tool_calls);
     void add_system_prompt();
     void push_user_message(const std::string & text);
 

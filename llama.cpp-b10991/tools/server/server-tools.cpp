@@ -1854,6 +1854,12 @@ struct server_win_tool : server_tool {
         , description(std::move(desc))
         , schema(std::move(s))
     {
+        // Build 37.1: the exposed name is "win_<tool>" on every channel. The
+        // embedded MCP endpoint advertises the same prefix (mcp_win option
+        // tool_prefix), so a client that reads /tools and /mcp sees one name per
+        // tool instead of two - that duplication used to double the prompt.
+        // The "win_" prefix also avoids collisions with the built-in server
+        // tools; a name that is still taken is skipped in server_tools::setup().
         name = "win_" + tool_name;
         display_name = name;
         permission_write = true;
@@ -2118,21 +2124,43 @@ void server_tools::setup(const std::vector<std::string> & enabled_tools,
         } catch (const std::exception & e) {
             SRV_ERR("mcp-win catalog parse failed: %s\n", e.what());
         }
+        // the catalog is produced by mcp_win, which prefixes every name with the
+        // configured tool_prefix; strip it here because server_win_tool adds it
+        // back (otherwise the prefix would appear twice)
+        const std::string prefix = mcp_win::current_options().tool_prefix;
+        auto bare_name = [&](std::string n) {
+            if (!prefix.empty() && n.rfind(prefix, 0) == 0) {
+                n = n.substr(prefix.size());
+            }
+            return n;
+        };
+
         size_t n_added = 0;
+        std::unordered_set<std::string> taken;
+        for (const auto & t : tools) {
+            taken.insert(t->name);
+        }
         if (catalog.contains("tools") && catalog.at("tools").is_array()) {
             for (const auto & t : catalog.at("tools")) {
-                const std::string tool = json_value(t, "name", std::string());
+                const std::string tool = bare_name(json_value(t, "name", std::string()));
                 if (tool.empty()) {
+                    continue;
+                }
+                // one entry per exposed name: a tool must never reach a client twice
+                const std::string exposed = "win_" + tool;
+                if (taken.count(exposed) > 0) {
+                    SRV_WRN("native desktop tool \"%s\" collides with an existing tool, skipping\n", exposed.c_str());
                     continue;
                 }
                 const std::string desc = json_value(t, "description", std::string());
                 json schema = t.contains("inputSchema") ? t.at("inputSchema") : json::object();
                 tools.push_back(std::make_unique<server_win_tool>(tool, desc, schema));
+                taken.insert(exposed);
                 n_added++;
             }
         }
         if (n_added > 0) {
-            SRV_INF("Added %zu native desktop tools (win_*)\n", n_added);
+            SRV_INF("Added %zu native desktop tools\n", n_added);
         }
     }
 

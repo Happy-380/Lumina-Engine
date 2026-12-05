@@ -1,6 +1,6 @@
 """Build D:/Lumina-Engine37.zip (whole workspace incl. build outputs) and copy it to E:.
 
-usage: python bench/pack37.py [--dry]
+usage: python bench/pack37.py [--dry] [--no-copy]
 """
 import argparse
 import os
@@ -19,6 +19,7 @@ SKIP_DIRS = {"__pycache__"}
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry", action="store_true")
+    ap.add_argument("--no-copy", action="store_true", help="only write the D: archive, do not copy to E:")
     a = ap.parse_args()
 
     total = 0
@@ -63,6 +64,10 @@ def main():
 
     size = os.path.getsize(OUT)
     print(f"zip: {size/2**20:.0f} MiB, {files_done} files, {time.time()-t0:.0f}s", flush=True)
+
+    if a.no_copy:
+        print("skipping the E: copy (--no-copy)", flush=True)
+        return 0
 
     free = shutil.disk_usage("E:\\").free
     if size > free:

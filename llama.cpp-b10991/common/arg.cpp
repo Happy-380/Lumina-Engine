@@ -932,7 +932,7 @@ static bool common_params_parse_ex(int argc, char ** argv, common_params_context
     }
 
     const bool mcp_enabled = !params.mcp_servers_config.empty() || !params.mcp_servers_json.empty();
-    if ((!params.server_tools.empty() || mcp_enabled || params.win_tools) && !params.cors_origins_explicit) {
+    if ((!params.server_tools.empty() || mcp_enabled || params.win_tools || params.win_mcp) && !params.cors_origins_explicit) {
         LOG_WRN("server tools, native desktop tools or MCP servers are enabled, using localhost as default CORS origin (change via --cors-origins)\n");
         params.cors_origins = "localhost";
     }
@@ -1483,6 +1483,34 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
         string_format("connect to this server instead of starting a new one, example: 'http://localhost:8080' (default: none)"),
         [](common_params & params, const std::string & value) {
             params.server_base = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_CLI}));
+    add_opt(common_arg(
+        {"--mcp"},
+        {"--no-mcp"},
+        "use MCP tools from the chat loop (default: disabled)\n"
+        "the CLI reads the tool catalog from GET /tools, lets the model call the tools and\n"
+        "executes each call through POST /tools before answering; when the CLI starts its own\n"
+        "server this also enables the native desktop tools (same as the server's --win-tools)\n"
+        "do not enable in untrusted environments",
+        [](common_params & params, bool value) {
+            params.win_tools = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_CLI}));
+    add_opt(common_arg(
+        {"--mcp-input"},
+        {"--no-mcp-input"},
+        "whether the CLI's MCP tools may inject mouse and keyboard input (default: enabled)",
+        [](common_params & params, bool value) {
+            params.win_tools_allow_input = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_CLI}));
+    add_opt(common_arg(
+        {"--mcp-dangerous"},
+        {"--no-mcp-dangerous"},
+        "whether the CLI's MCP tools may change power state, system settings, the registry or services (default: disabled)",
+        [](common_params & params, bool value) {
+            params.win_tools_allow_dangerous = value;
         }
     ).set_examples({LLAMA_EXAMPLE_CLI}));
     add_opt(common_arg(
@@ -3451,13 +3479,26 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
         {"--win-tools"},
         {"--no-win-tools"},
         "enable the native desktop tools (screen capture, windows, mouse, keyboard, clipboard, shell, files)\n"
-        "they run inside the server process - no Python and no extra MCP server process is needed;\n"
-        "the catalog is served on GET /tools and the MCP endpoint on POST /mcp (streamable HTTP JSON-RPC)\n"
+        "they run inside the server process - no Python and no extra MCP server process is needed\n"
+        "with this flag they are registered as server tools and listed by GET /tools (for the Web UI tool picker);\n"
+        "the MCP endpoint is a separate switch, see --win-mcp\n"
         "do not enable in untrusted environments",
         [](common_params & params, bool value) {
             params.win_tools = value;
         }
     ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS"));
+    add_opt(common_arg(
+        {"--win-mcp"},
+        {"--no-win-mcp"},
+        "expose the native desktop tools as an MCP server on POST /mcp (streamable HTTP JSON-RPC, default: disabled)\n"
+        "use this when an MCP client (the Web UI MCP panel or an external host) should attach to the tools;\n"
+        "it can be combined with --win-tools - both channels share the same tool names, so a client that reads\n"
+        "both never receives the same tool twice\n"
+        "do not enable in untrusted environments",
+        [](common_params & params, bool value) {
+            params.win_mcp = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_MCP"));
     add_opt(common_arg(
         {"--win-tools-input"},
         {"--no-win-tools-input"},

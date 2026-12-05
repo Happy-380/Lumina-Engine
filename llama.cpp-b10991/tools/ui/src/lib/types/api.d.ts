@@ -266,6 +266,10 @@ export interface ApiLlamaCppServerProps {
 	/** Build 37: native desktop tools served by this server (--win-tools) */
 	win_tools?: {
 		enabled: boolean;
+		/** native tools are registered as server tools (GET /tools) */
+		server_tools: boolean;
+		/** the MCP endpoint (POST /mcp) is enabled - only then the Web UI panel offers it */
+		mcp: boolean;
 		endpoint: string;
 		input: boolean;
 		dangerous: boolean;

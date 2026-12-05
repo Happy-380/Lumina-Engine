@@ -4,7 +4,7 @@
 
 > 基于 llama.cpp b-10991 的 Windows x86-64 推理 / 压缩 / 训练引擎：为 **Bonsai Q1_0** 提供专用 CPU 内核，支持 **PrismML 三元（Q2_0）Bonsai 的 `prism.hadamard.*` 权重旋转**，同时提供面向更多模型的 **Vulkan 加速、自动设备策略、无损压缩与 QLoRA 训练**。
 
-![Build](https://img.shields.io/badge/build-36-blue)
+![Build](https://img.shields.io/badge/build-39-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -36,7 +36,8 @@ Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "你好，请介绍一下自己。
 - [优化范围](#优化范围)
 - [快速开始](#快速开始)
 - [常用场景](#常用场景)
-- [桌面 MCP 工具（Build 37）](#桌面-mcp-工具build-37)
+- [桌面 MCP 工具（Build 37+）](#桌面-mcp-工具build-37)
+- [Qwen3.5 工具调用解析（Build 39）](#qwen35-工具调用解析build-39)
 - [性能实测](#性能实测)
 - [自动设备策略（CPU / GPU）](#自动设备策略cpu--gpu)
 - [兼容性](#兼容性)
@@ -342,6 +343,28 @@ Hello（CLI 聊天）                 →  Okay, the user just said "Hello". Tha
 
 ---
 
+## Qwen3.5 工具调用解析（Build 39）
+
+Build 39 把 Qwen3.5 的原生 XML 工具调用解析放宽到"真实输出"的形态：
+
+| 之前必须 | Build 39 起可选 |
+| --- | --- |
+| `<tool_call>
+` | `<tool_call>` 后的换行/空白 |
+| `<function=name>
+` | `>` 后的换行/空白 |
+| `<parameter=k>
+v
+</parameter>
+` | 参数开闭标签周围的换行/空白（`<parameter=k>v</parameter>` 也能解析，且不会把换行带进参数值） |
+| `</function>
+` | `</function>` 后的换行/空白 |
+| `parallel_tool_calls=true` 才能拿多个调用 | 无论该开关，连发的多个 `<tool_call>` 全部解析（客户端按序执行） |
+
+`<tool_call>` 出现在 `<think>` 里（思考模式）时，推理在该处截断并正常产出 `tool_calls`。
+验证脚本：`bench/test_tool_parse.py`（服务端 `--jinja`，覆盖 thinking 开/关、单调用、并行、
+`parallel_tool_calls=false`、不该调用、无 `tools`、以及内置 MCP `win_list_windows` 端到端）。
+
 ## 桌面 MCP 工具（Build 37）
 
 引擎自带一套**原生 C++ 实现**的桌面工具，通过 **MCP** 协议暴露；不需要 Python，也不需要另起一个
@@ -350,8 +373,9 @@ Hello（CLI 聊天）                 →  Okay, the user just said "Hello". Tha
 | 入口 | 用法 |
 | --- | --- |
 | 独立 stdio 服务器 | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe`（任何 MCP 客户端可接） |
-| 服务器内置 | `Lumina-Engine-server.exe ... --win-tools`，`GET /tools` 列出 `win_*`，模型直接调用 |
-| HTTP MCP | `POST /mcp`（streamable HTTP JSON-RPC），WebUI 的 MCP 面板自动发现「内置 Windows 工具」 |
+| 服务器内置 | `Lumina-Engine-server.exe ... --win-tools`，`GET /tools` 列出工具，模型直接调用 |
+| HTTP MCP | `--win-mcp`（**默认关**）才开 `POST /mcp`；WebUI 的 MCP 面板此时才出现「内置 Windows 工具」 |
+| 对话 CLI | `Lumina-Engine-cli.exe ... --mcp`（**默认关**）让 CLI 自己调用 `GET /tools` 里的工具 |
 
 ```bat
 cd /d C:\Lumina-Engine\Lumina-Engine-Bin
@@ -360,19 +384,23 @@ REM 1) 自查：只读工具、禁用输入，适合无人值守验证
 Lumina-Engine-winmcp.exe --selftest
 Lumina-Engine-winmcp.exe --list-tools
 
-REM 2) 服务器内置工具（模型可调用 win_* 工具，输入先禁用）
+REM 2) 服务器内置工具（模型可调用，输入先禁用；不加 --win-mcp 就不开 MCP 端点）
 Lumina-Engine-server.exe -m ..\Qwen3.5-0.8B-Q4_K_M.gguf ^
   --mmproj ..\mmproj-Qwen3.5-0.8B-f16.gguf --lora ..\out\qwen35_stage5.lora.gguf ^
-  --win-tools --no-win-tools-input -c 4096
+  --win-tools --no-win-tools-input -c 8192
 
-REM 3) MCP 握手（与 stdio 完全同一套实现）
+REM 2b) 对话 CLI 自己调工具（默认关）
+Lumina-Engine-cli.exe -m ..\Qwen3.5-0.8B-Q4_K_M.gguf --mcp -c 8192
+
+REM 3) MCP 握手（需要 --win-mcp；与 stdio 完全同一套实现）
 curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
 ```
 
-工具（18 个）：`system_info`、`list_windows`、`focus_window`、`launch_app`、`screenshot`、`click`、
-`move`、`scroll`、`type_text`、`press_keys`、`clipboard_read`、`clipboard_write`、`shell`、
-`read_file`、`write_file`、`list_dir`、`list_processes`、`wait`。
+工具（18 个）：`win_system_info`、`win_list_windows`、`win_focus_window`、`win_launch_app`、`win_screenshot`、
+`win_click`、`win_move`、`win_scroll`、`win_type_text`、`win_press_keys`、`win_clipboard_read`、
+`win_clipboard_write`、`win_shell`、`win_read_file`、`win_write_file`、`win_list_dir`、`win_list_processes`、`win_wait`。
+`/tools` 与 MCP `tools/list` 用**同一组名字**，同时读取两个通道也不会重复下发；独立 `Lumina-Engine-winmcp.exe` 用不带前缀的名字。
 
 安全默认值：关机 / 重启 / 系统设置 / 注册表 / 服务 / 账号类命令、以及 `%WINDIR%` 下的写入一律**拒绝**
 （需显式 `--win-tools-dangerous`）；`--no-win-tools-input` 关闭合成鼠标键盘，`--win-tools-dry-run`
@@ -595,7 +623,8 @@ Lumina-Engine/
 
 | Build | 主要内容 |
 |------:|----------|
-| **37** | 原生 C++ 桌面 MCP 工具：18 个 Win32/GDI+ 工具（截图、窗口、鼠标键盘、剪贴板、shell、文件、进程），无 Python、无子进程 —— `Lumina-Engine-winmcp.exe`（stdio）、`--win-tools`（服务器进程内注册）、`POST /mcp`（WebUI 直连）三入口同一实现；危险操作默认拒绝 |
+| **39** | Qwen3.5 工具调用解析加固：`</parameter>` / `<function=…>` / `<tool_call>` 周围的换行改成可选（紧凑 XML 也能解析，且换行不会混进参数值）；`parallel_tool_calls=false` 时连发的多个 `<tool_call>` 也全部解析；`<think>` 里的调用正确截断推理。构建侧：应用图标 `.res` 改为一次编译、所有 exe 共用（不再依赖 `cmake -E cmake_llvm_rc`） |
+| 37 | 原生 C++ 桌面 MCP 工具：18 个 Win32/GDI+ 工具（截图、窗口、鼠标键盘、剪贴板、shell、文件、进程），无 Python、无子进程 —— `Lumina-Engine-winmcp.exe`（stdio）、`--win-tools`（服务器进程内注册）、`--win-mcp`（MCP 端点，默认关）、`Lumina-Engine-cli --mcp`（CLI 工具循环，默认关）共用同一实现；`/tools` 与 MCP 用同一组 `win_*` 名字（不会重复下发）；危险操作默认拒绝 |
 | **36** | WebUI 多语言：按系统语言自动中/英（设置面板 128 条文案、侧边栏、标签页全部接入）；favicon 加 `?v=` 破缓存；侧边栏 logo 放大到 1.75rem |
 | 35 | 品牌替换：所有 exe 内嵌新图标，WebUI 的 logo / favicon / PWA 图标全部换成 `logo/9.png`（抠图去水印）；页面标题 `Lumina 引擎`、界面中文化；WebUI 默认编进 server |
 | 34 | 训练器改为整段渲染：`system` 开头（系统提示/工具清单）与 `<tool_response>` 工具结果对话终于能训 —— 之前会被模板以 `No user query found in messages` 整份丢弃；老数据数值逐位不变 |

@@ -9,7 +9,47 @@
 
 ---
 
-## Build 37（本次）：原生 C++ 桌面 MCP 工具
+## Build 39（本次）：Qwen3.5 工具调用解析加固 + 图标资源构建修复
+
+### 1. 背景
+
+`bench/test_tool_parse.py` 在 `Qwen3.5-0.8B` / `LuminaLite-V1` 上暴露三个问题：紧凑 XML（没有模板
+里那些换行）解析不了；`parallel_tool_calls=false` 时一轮多调用只剩第 1 个（其余变成正文裸标签）；
+从 `bash`（`TMP=/tmp`）里跑构建时 `cmake -E cmake_llvm_rc` 调 `rc.exe` 直接返回 123，全部 `.res` 失败。
+
+### 2. 实现
+
+| 文件 | 改动 |
+| --- | --- |
+| `common/parsers/qwen3-coder.cpp` | 参数闭合改成 `p.space() + "</parameter>" + p.space()`，值用 `until_one_of({"
+</parameter>", "</parameter>"})`（不会把换行带进参数值）；`<tool_call>` / `<function=x>` / `</function>` / `<parameter=k>` 后的换行全部可选 |
+| 同上 | `calls = tool_call_first + p.zero_or_more(tool_call)` —— 不再受 `parallel_tool_calls` 限制，连发的调用全部解析 |
+| `CMakeLists.txt` | 图标 `.res` 在**配置期**用 `execute_process(rc.exe …)` 编一次，exe 通过 `target_link_options` 链接同一份；不走 CMake 的 RC 语言规则，也不用 `target_sources`（父目录加 `.res` 到子目录 target 会被静默忽略，图标会丢） |
+| 版本 | `LLAMA_BUILD_NUMBER` 37 → 39，`LUMINA_RPC_BUILD_NUMBER` 同步 |
+
+### 3. 验证（`LuminaLite-V1-Q4_K_M`, `-c 8192 --jinja --win-tools`）
+
+| 用例 | Build 37 | Build 39 |
+| --- | --- | --- |
+| thinking 关 / 开 + 单调用 | ✅ / ✅ | ✅ / ✅ |
+| 两个问题 + `parallel_tool_calls=true` | ✅ 3 calls | ✅ 3 calls |
+| 两个问题 + `parallel_tool_calls=false` | ⚠️ 1 call | ✅ 3 calls |
+| 闲聊不乱调 / 不传 tools | ✅ / ✅ | ✅ / ✅ |
+| 内置 MCP：`win_list_windows` | ✅ | ✅ 14 窗口 → 中文总结 |
+
+`winmcp --selftest` 6 工具 0 失败；`/props` = `Build 39`、`win_tools.server_tools=true`（18 工具）；
+`POST /mcp` 未开 `--win-mcp` 时 404；`Lumina-Engine-Bin` 22 exe + 34 dll。
+
+### 4. 注意
+
+- 解析放宽的代价：只有当请求带 `tools`、模型输出 `<tool_call>` 触发 lazy grammar 时才会走新规则，
+  正文里的普通 `<parameter=…>` 文本不会被误判。
+- 构建侧：**不要**在 `TMP=/tmp` 这类非 Windows 路径的 shell 里直接 `cmake --build`（改名后的规则
+  已经绕开 `rc.exe` 的这个坑，但其它工具链步骤仍建议把 `TMP`/`TEMP` 指到合法目录）。
+
+---
+
+## Build 37（历史）：原生 C++ 桌面 MCP 工具
 
 ### 1. 背景
 
@@ -57,7 +97,7 @@ Windows-MCP（`uvx windows-mcp serve`，Python 3.14+）。Build 37 把这一层�
 | `Lumina-Engine-winmcp.exe --selftest` | `system_info` / `list_windows` / `shell`（`echo` 真实执行，`exit_code=0`）/ `read_file` / `list_dir` / `list_processes`：6 工具 0 失败 |
 | stdio JSON-RPC | `initialize` → `lumina-winmcp 1.0.0`；`tools/list` → 18；`screenshot`（screen, max_width 640）→ PNG 640×360 / 495 KB / 头正确；`shell shutdown /s /t 0` → `isError=true` |
 | `POST /mcp`（服务器内） | `initialize` / `tools/list`(18) / `tools/call system_info` 均 200；危险命令 `isError`；`--no-win-tools-input` 下 `click` 被拒 |
-| Qwen3.5-0.8B + mmproj + stage5 LoRA | 「现在电脑上开了哪些窗口？」→ `win_list_windows({})`；「D:/Lumina-Engine/README.md 的前 200 个字节是什么？」→ `win_read_file({"path": ...})`；工具结果回灌后模型按真实数据作答 |
+| Qwen3.5-0.8B + mmproj + stage5 LoRA | 「现在电脑上开了哪些窗口？」→ `list_windows({})`；「D:/Lumina-Engine/README.md 的前 200 个字节是什么？」→ `read_file({"path": ...})`；工具结果回灌后模型按真实数据作答 |
 | `bench/test_mcp_win.py` | MCP 握手 4 项 + 3 条端到端用例 → `RESULT: PASS` |
 | 回归 | 同一模型的 `mtmd-cli` 视觉链路、`/props`、`/tools`、WebUI 静态资源均正常 |
 
@@ -70,6 +110,29 @@ Windows-MCP（`uvx windows-mcp serve`，Python 3.14+）。Build 37 把这一层�
 - `screenshot` 的窗口模式依赖 `PrintWindow`，全屏独占的 DirectX 窗口会退化成屏幕区域拷贝。
 - 只做了 stdio 与简单 HTTP（JSON 响应）；MCP 的 SSE 流式响应与 `Mcp-Session-Id` 会话恢复未实现。
 - POSIX 后端只有 shell/文件/进程/等待，鼠标键盘与截屏为 Windows 专属。
+
+### 6. 37.1 修复：双重暴露 / 通道拆分 / CLI `--mcp`
+
+**症状**（实测对话 `26cc4f64`，`-c 8192 -np 2` + `--win-tools`）：首轮 `prompt_n=3567`，占每 slot 4096 的 87%；
+第二轮 `3588+508=4096` 被截断；生成内容掉回 LoRA 的 RAG 句式（「材料[2]…」）。
+
+**定位**：用 `/props` 的 `chat_template` + `/tools` 的目录在本地复现渲染，再用 `/tokenize` 量：
+18 个 `win_*` = 1842 token；`win_*` + 同名无前缀的 MCP 副本 = 3450；再加 `get_datetime`/`get_info` = **3571 ≈ 3567**。
+即 WebUI 同时读到 `/tools`（`win_screenshot`…）与 MCP `tools/list`（`screenshot`…），
+而它的去重是**按函数名**，名字不同 → 38 个工具全进提示词。
+
+**修法**：
+
+1. `mcp-win` 新增 `tool_prefix` 选项（内嵌服务器传 `win_`），MCP 端点与 `/tools` 都发 `win_<tool>`，名字逐字相同；`server_tools::setup` 查重后注册（重名跳过 + 警告）。注：曾试过完全去掉前缀，但 stage5 LoRA 对不带前缀的 `list_windows` 不再触发工具调用（带 `win_` 时 2/2 触发，不带 0/2），所以最终统一成带前缀；
+2. `--win-tools` 只管 `GET /tools`；新增 `--win-mcp`（默认关）才挂 `POST /mcp`，`GET /mcp` 回 405，未开时 404；
+3. `/props.win_tools` 增 `server_tools` / `mcp`；WebUI 的「内置 Windows 工具」卡片只在 `mcp=true` 时渲染；
+4. `Lumina-Engine-cli` 新增 `--mcp`（默认关，另见 `--mcp-input` / `--mcp-dangerous`）：拉 `/tools` → 请求带 `tools` →
+   按 `delta.tool_calls.index` 累积 name/arguments → 逐个 `POST /tools` → 以 `role: tool` 回灌，最多 8 轮；
+   自己拉起 server 时同步 `--win-tools`。
+
+**验证**：`--win-tools`：`/tools`=18、`/mcp`=404、`props.mcp=false`；`--win-mcp`：`/tools`=403、MCP=18、`props.server_tools=false`；
+两者同开：两通道 18 个名字**逐字相同**（并集 18）；CLI `--mcp -st -p "现在电脑上开了哪些窗口？"` →
+`[MCP tools enabled: 18]` → `[tool] list_windows({})` → 真实 11 个窗口 → 中文总结，退出码 0。
 
 ---
 

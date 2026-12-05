@@ -87,9 +87,15 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
 
         // Tool call parser
         if (has_tools && inputs.tool_choice != COMMON_CHAT_TOOL_CHOICE_NONE) {
-            auto arg_close  = p.tool_arg_close(p.literal("\n</parameter>\n"));
+            // Qwen3.5 templates render a newline-wrapped close tag, but real completions are
+            // often compact ("<parameter=k>v</parameter>") and some models add blank lines.
+            // Accept any mix of whitespace around </parameter> while keeping the value clean:
+            // the value stops at the earliest of "<newline></parameter>" or "</parameter>", so a
+            // trailing newline never leaks into the argument.
+            auto arg_close  = p.tool_arg_close(p.space() + p.literal("</parameter>") + p.space());
             auto arg_string = p.rule("xml-arg-string",
-                p.ac(p.tool_arg_string_value(p.until("\n</parameter>\n")) + arg_close, "\n</parameter>\n"));
+                p.ac(p.tool_arg_string_value(p.until_one_of({ "\n</parameter>", "</parameter>" })) + arg_close,
+                     "</parameter>"));
 
             auto tool_choice = p.choice();
             foreach_function(inputs.tools, [&](const json & tool) {
@@ -102,7 +108,7 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
                 foreach_parameter(function, [&](const common_chat_schema_property & param, const common_chat_schema_document_ptr & doc) {
                     auto rule_name = "tool-" + name + "-arg-" + param.name;
 
-                    auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">\n");
+                    auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">" + p.space());
 
                     auto types = param.schema->value_types();
 
@@ -145,9 +151,9 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
                     args = args + p.zero_or_more(p.choice(optional_args));
                 }
 
-                auto func = p.tool(p.tool_open("<function=" + p.tool_name(p.literal(name)) + ">\n") +
+                auto func = p.tool(p.tool_open("<function=" + p.tool_name(p.literal(name)) + ">" + p.space()) +
                                    p.tool_args(args) +
-                                   p.tool_close(p.literal("</function>\n")));
+                                   p.tool_close("</function>" + p.space()));
 
                 tool_choice |= p.rule("tool-" + name, func);
             });
@@ -155,14 +161,17 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
             auto min_calls = inputs.tool_choice == COMMON_CHAT_TOOL_CHOICE_REQUIRED ? 1 : 0;
 
             auto tool_call_body = tool_choice + "</tool_call>" + p.space();
-            auto tool_call      = p.rule("tool-call", "<tool_call>\n" + tool_call_body);
+            auto tool_call      = p.rule("tool-call", p.optspace("<tool_call>\n") + tool_call_body);
 
             // Qwen3-Coder models may occasionally omit the <tool_call> token.
             auto tool_call_first = is_qwen3_coder ?
-                p.rule("tool-call-first", p.optional(p.literal("<tool_call>\n")) + tool_call_body) :
+                p.rule("tool-call-first", p.optional(p.optspace("<tool_call>\n")) + tool_call_body) :
                 tool_call;
 
-            auto calls      = inputs.parallel_tool_calls ? tool_call_first + p.zero_or_more(tool_call) : tool_call_first;
+            // Even with parallel_tool_calls = false a Qwen3.5 model may emit several
+            // <tool_call> blocks back to back; parse them all instead of leaking the extra
+            // calls into the message content as raw XML (clients execute them serially).
+            auto calls      = tool_call_first + p.zero_or_more(tool_call);
             auto tool_calls = p.trigger_rule("tool-call-root", p.repeat(calls, min_calls, 1));
 
             return generation_prompt +

@@ -706,7 +706,8 @@ struct common_params {
     std::string server_tools_runtime;
 
     // Build 37: native desktop tools, implemented in-process (no subprocess)
-    bool win_tools = false;
+    bool win_tools = false;           // register them as server tools ( GET /tools )
+    bool win_mcp   = false;           // expose the MCP endpoint ( POST /mcp )
     bool win_tools_allow_input = true;
     bool win_tools_allow_dangerous = false;
     bool win_tools_dry_run = false;

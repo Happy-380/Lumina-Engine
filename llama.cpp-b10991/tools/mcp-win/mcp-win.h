@@ -33,6 +33,10 @@ struct options {
     std::string screenshot_dir;
     // append one line per tool call; empty => no log
     std::string log_file;
+    // prefix added to every advertised tool name (the embedded server uses
+    // "win_" so POST /mcp and GET /tools expose exactly the same names, which
+    // lets clients dedupe them; the standalone binary leaves it empty)
+    std::string tool_prefix;
 };
 
 // process-wide configuration, read by every tool call

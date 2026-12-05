@@ -351,27 +351,41 @@ int llama_server(common_params & params, int argc, char ** argv) {
         return 1;
     }
 
-    if (!params.server_tools.empty() || !mcp_mgr.empty() || params.win_tools) {
+    // native desktop tools share one option block no matter which channel is on
+    if (params.win_tools || params.win_mcp) {
+        mcp_win::options wopts;
+        wopts.allow_input           = params.win_tools_allow_input;
+        wopts.allow_dangerous       = params.win_tools_allow_dangerous;
+        wopts.dry_run               = params.win_tools_dry_run;
+        wopts.max_screenshot_width  = params.win_tools_screenshot_width;
+        wopts.log_file              = params.win_tools_log;
+        // the MCP endpoint advertises the same "win_" names as GET /tools, so a
+        // client that reads both still sees one entry per tool
+        wopts.tool_prefix           = "win_";
+        mcp_win::configure(wopts);
+    }
+
+    if (!params.server_tools.empty() || !mcp_mgr.empty() || params.win_tools || params.win_mcp) {
         try {
             tools.setup(params.server_tools, mcp_mgr, params.server_tools_runtime, params.win_tools);
         } catch (const std::exception & e) {
             SRV_ERR("tools setup failed: %s\n", e.what());
             return 1;
         }
-        ctx_http.get ("/tools",           ex_wrapper(tools.handle_get));
-        ctx_http.post("/tools",           ex_wrapper(tools.handle_post));
+        if (params.win_tools || !params.server_tools.empty() || !mcp_mgr.empty()) {
+            ctx_http.get ("/tools",           ex_wrapper(tools.handle_get));
+            ctx_http.post("/tools",           ex_wrapper(tools.handle_post));
+        } else {
+            // only the MCP endpoint is on: nothing to expose through /tools
+            ctx_http.get ("/tools",           ex_wrapper(res_403));
+            ctx_http.post("/tools",           ex_wrapper(res_403));
+        }
 
         // Build 37: MCP endpoint (streamable HTTP, JSON-RPC 2.0) for the native
         // desktop tools. Same dispatch as Lumina-Engine-winmcp, served in-process.
-        if (params.win_tools) {
-            mcp_win::options wopts;
-            wopts.allow_input           = params.win_tools_allow_input;
-            wopts.allow_dangerous       = params.win_tools_allow_dangerous;
-            wopts.dry_run               = params.win_tools_dry_run;
-            wopts.max_screenshot_width  = params.win_tools_screenshot_width;
-            wopts.log_file              = params.win_tools_log;
-            mcp_win::configure(wopts);
-
+        // Gated on --win-mcp (default off) so one process never advertises the
+        // same tool through two channels unless the user asks for it.
+        if (params.win_mcp) {
             ctx_http.post("/mcp", ex_wrapper([](const server_http_req & req) -> server_http_res_ptr {
                 auto res = std::make_unique<server_http_res>();
                 res->content_type = "application/json; charset=utf-8";
@@ -409,6 +423,9 @@ int llama_server(common_params & params, int argc, char ** argv) {
         }
         if (params.win_tools) {
             warn_names.push_back("native desktop tools (--win-tools)");
+        }
+        if (params.win_mcp) {
+            warn_names.push_back("MCP endpoint for native desktop tools (--win-mcp)");
         }
     } else {
         ctx_http.get ("/tools",           ex_wrapper(res_403));

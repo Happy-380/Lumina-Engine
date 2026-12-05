@@ -81,7 +81,7 @@
 
 	<DialogMcpResourcesBrowser bind:open={isResourcesDialogOpen} />
 
-	{#if winTools?.enabled}
+	{#if winTools?.mcp}
 		<div
 			class="mb-4 flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-center sm:justify-between"
 		>
