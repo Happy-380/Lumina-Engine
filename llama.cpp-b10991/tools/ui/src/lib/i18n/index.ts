@@ -55,6 +55,16 @@ export const ZH: Record<string, string> = {
 
 	// ---------- 聊天区 ----------
 	'Hello there': '你好',
+
+	// ---------- 上下文压缩（Build 40） ----------
+	'Compressing context...': '正在压缩上下文…',
+	'Done, compressed {n} tokens': '完成，压缩了 {n} Token',
+	'This conversation has been compacted {m} times': '本对话已压缩 {m} 次。',
+	'Context compaction failed': '上下文压缩失败',
+
+	// ---------- 技能（Build 41） ----------
+	'Skills': '技能',
+	'{n} skills': '{n} 个技能',
 	'Type a message...': '输入消息…',
 	'Type a message': '输入消息',
 	'Type a message or upload files to get started': '输入消息，或上传文件开始对话',

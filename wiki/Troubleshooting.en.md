@@ -145,6 +145,25 @@ CMake without `GGML_CPU_ALL_VARIANTS` and compile for the host.
 
 ## Chat / CLI
 
+### Q: `--skill` is on but the model never sees the skills, or `/skills` is empty?
+
+Check, in order: (1) the server must be started with `--skill` (the CLI forwards it to the server it
+spawns; with `--server-base` the remote server must enable it); (2) the directories: project-level
+`<cwd>/.agents/skills`, `<cwd>/.codex/skills`, `<cwd>/.claude/skills`, ... and user-level
+`~/.Lumina/skills` (Lumina-specific, highest priority), `~/.agents/skills`, ...; (3) each skill is
+`<name>/SKILL.md` or a flat `<name>.md` with a clear `description` in the front matter (it is the
+only thing the model sees before calling); (4) `GET /skills` returning 403 means `--skill` did not
+take effect; (5) in the WebUI skills go through the regular tool pipeline, so tools must be enabled
+for the conversation.
+
+### Q: Long conversations hit the context limit / start losing earlier turns?
+
+Since Build 40 the CLI and the WebUI **compact automatically**: after every generation, once 95% of the
+context window is in use, the older messages are summarized by the model and the last quarter of the
+window is kept verbatim (`Compressing context...` then `Done, compressed N tokens / This conversation
+has been compacted M times`). The full history is preserved on the client. Type `/compact` in the CLI
+to free space immediately; `/clear` still wipes the history but is no longer required.
+
 ### Q: An MoE model answers `None` from the second turn on?
 
 Fixed in Build 30. Root cause: the CLI appended every assistant reply to its history without checking

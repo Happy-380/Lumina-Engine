@@ -144,6 +144,9 @@ class AgenticStore {
 	// permission, continue and steering gates the loop waits on between turns
 	private gates = new AgenticGates();
 	private sessions = new SvelteMap<string, AgenticSession>();
+	// Build 41: skills whose full body is already in this conversation's history.
+	// Re-sending one would duplicate a whole document and can overflow the window.
+	private loadedSkills = new Map<string, Set<string>>();
 
 	get isAnyRunning(): boolean {
 		for (const session of this.sessions.values()) {
@@ -163,6 +166,22 @@ class AgenticStore {
 
 	clearSession(conversationId: string): void {
 		this.sessions.delete(conversationId);
+		this.loadedSkills.delete(conversationId);
+	}
+
+	private skillAlreadyLoaded(conversationId: string, skillName: string): boolean {
+		return this.loadedSkills.get(conversationId)?.has(skillName) ?? false;
+	}
+
+	private markSkillLoaded(conversationId: string, skillName: string): void {
+		let loaded = this.loadedSkills.get(conversationId);
+
+		if (!loaded) {
+			loaded = new Set();
+			this.loadedSkills.set(conversationId, loaded);
+		}
+
+		loaded.add(skillName);
 	}
 
 	/**
@@ -178,6 +197,7 @@ class AgenticStore {
 		conversationsStore.onConversationsDeleted((convIds) => {
 			for (const convId of convIds) {
 				this.sessions.delete(convId);
+				this.loadedSkills.delete(convId);
 			}
 		});
 	}
@@ -820,11 +840,22 @@ class AgenticStore {
 						} else if (toolSource === ToolSource.SERVER) {
 							const args = this.parseToolArguments(toolCall.function.arguments);
 							const cwd = conversationsStore.activeConversation?.cwd;
-							const executionResult = await ToolsService.executeTool(toolName, args, signal, cwd);
+							const skillName =
+								toolName === BuiltInTool.SERVER_SKILL ? String(args?.name ?? '') : '';
 
-							result = executionResult.content;
+							if (skillName && this.skillAlreadyLoaded(conversationId, skillName)) {
+								result = `The skill "${skillName}" is already loaded earlier in this conversation. Do not call this tool again; follow those instructions and answer the user.`;
+							} else {
+								const executionResult = await ToolsService.executeTool(toolName, args, signal, cwd);
 
-							if (executionResult.isError) toolSuccess = false;
+								result = executionResult.content;
+
+								if (executionResult.isError) {
+									toolSuccess = false;
+								} else if (skillName) {
+									this.markSkillLoaded(conversationId, skillName);
+								}
+							}
 						} else if (toolSource === ToolSource.BROWSER) {
 							const args = this.parseToolArguments(toolCall.function.arguments);
 

@@ -8,6 +8,7 @@
 // ChatMessageToolCallBlockSearchResults for prior art).
 
 import {
+	BookOpen,
 	Braces,
 	Clock,
 	Eye,
@@ -52,6 +53,7 @@ export const TOOL_UI: Readonly<Record<BuiltInTool, ToolUiEntry>> = {
 		source: ToolSource.SERVER
 	},
 	[BuiltInTool.SERVER_READ_FILE]: { icon: FileText, label: 'Read file', source: ToolSource.SERVER },
+	[BuiltInTool.SERVER_SKILL]: { icon: BookOpen, label: 'Load skill', source: ToolSource.SERVER },
 	[BuiltInTool.SERVER_WRITE_FILE]: {
 		icon: FilePlus,
 		label: 'Write file',

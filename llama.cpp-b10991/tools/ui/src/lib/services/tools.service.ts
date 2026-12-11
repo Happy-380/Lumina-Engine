@@ -6,14 +6,24 @@
  */
 
 import { base } from '$app/paths';
-import { API_TOOLS, HEADERS } from '$lib/constants';
+import { API_SKILLS, API_TOOLS, HEADERS } from '$lib/constants';
 import { ToolResponseField } from '$lib/enums';
-import type { ServerToolInfo, ToolExecutionResult } from '$lib/types';
+import type { ApiSkillInfo, ServerToolInfo, ToolExecutionResult } from '$lib/types';
 import { apiFetch } from '$lib/utils';
 import { getJsonHeaders } from '$lib/utils/api-headers';
 import { parseSseJsonStream, type SseJsonEvent } from '$lib/utils/sse';
 
 export class ToolsService {
+	/**
+	 * Fetch the agent skill catalog (Build 41). 403 means the server was started
+	 * without --skill.
+	 */
+	static async listSkills(): Promise<ApiSkillInfo[]> {
+		const result = await apiFetch<{ skills?: ApiSkillInfo[] }>(API_SKILLS.LIST);
+
+		return Array.isArray(result?.skills) ? result.skills : [];
+	}
+
 	/**
 	 * Execute a server tool on the server.
 	 *

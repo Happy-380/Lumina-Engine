@@ -714,6 +714,10 @@ struct common_params {
     int  win_tools_screenshot_width = 1280;
     std::string win_tools_log;
 
+    // Build 41: agent skills (codex / claude / agents layout), loaded through the
+    // `skill` tool so the model only sees the catalog until it invokes one
+    bool skill = false;
+
     // MCP server configs (Cursor-compatible JSON)
     std::string mcp_servers_config;   // path to JSON file with MCP server definitions
     std::string mcp_servers_json;     // inline JSON with MCP server definitions

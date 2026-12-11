@@ -1,4 +1,42 @@
-## 0. Qwen3.5 tool-call parsing hardening (Build 39)
+## 0. Agent skills (Build 41)
+
+- **Compatible directories**: project level `.agents/skills`, `.codex/skills`, `.claude/skills`,
+  `.dsh/skills`, `.cursor/skills`, `.github/skills`, `.gemini/skills`, `.opencode/skills`,
+  `.cline/skills`, `.kiro/skills`, `.junie/skills`, `.devin/skills`, `.windsurf/skills`,
+  `.copilot/skills`; user level `~\.Lumina\skills` (Lumina-specific, highest priority) plus the
+  shared directories of the other tools.
+- **Off by default**: skills are only loaded when the server is started with `--skill`
+  (the CLI forwards it to its own server).
+- **Progressive disclosure**: skills are exposed as the `skill` tool; the model only sees the
+  `name + description` catalog first and receives the complete `SKILL.md` (with its path and the
+  `scripts/` / `references/` directory) when it actually calls the tool.
+- **Layout**: `<name>/SKILL.md` (YAML front matter with `name` / `description`) or a flat
+  `<name>.md`; a project-level skill overrides a user-level one with the same name.
+- **De-duplication**: loading the same skill twice in one conversation returns the body once.
+- **Inspection**: `/skills` in the CLI, Settings -> Chat -> Tools -> "Skills" in the WebUI, and a
+  new `GET /skills` endpoint.
+- Version: `build 40` -> `build 41`.
+
+## 1. Automatic context compaction (Build 40)
+
+- **Automatic trigger**: after every generation the CLI and the WebUI read the server `timings` and
+  compact when `prompt_n + cache_n + predicted_n` reaches **95%** of `n_ctx`, so no more `/clear` or
+  restarting the conversation.
+- **Only the model-facing context shrinks**: older messages are summarized by the model itself
+  (goal, constraints, decisions, file paths, commands, tool results, open questions) while the last
+  quarter of the window (256-20000 tokens, scaled by `n_ctx`) is kept verbatim. The cut lands on a
+  `user` turn boundary, never between a tool call and its result.
+- **The original history is never deleted**: the CLI keeps chatting normally and the WebUI keeps the
+  full IndexedDB record and chat view; only the request body gets shorter.
+- **Long histories**: chunked summarization plus pairwise merging (map-reduce); the chunk size and
+  `max_tokens` scale with `n_ctx` so the summarization request cannot overflow either.
+- **Messages**: `Compressing context...` while running, then `Done, compressed N tokens` and
+  `This conversation has been compacted M times`. English in the CLI, localized through the WebUI
+  dictionary (Chinese: 「正在压缩上下文…」, 「完成，压缩了 N Token」, 「本对话已压缩 M 次。」).
+- **Manual**: new `/compact` command in the CLI; the WebUI is fully automatic.
+- Version: `build 39` → `build 40` (`--version`, splash screen and the `winmcp` banner).
+
+## 2. Qwen3.5 tool-call parsing hardening (Build 39)
 
 - **Compact XML parses too**: whitespace around `</parameter>`, after `<tool_call>` and inside
   `<function=…>` is now optional, so `…<parameter=city>Beijing</parameter>…` no longer falls back
@@ -11,7 +49,7 @@
   build when `TMP` is not a valid Windows path.
 - Version: `build 37` → `build 39` (`--version`, splash screen and the `winmcp` banner).
 
-## 1. Native C++ desktop MCP tools (Build 37)
+## 3. Native C++ desktop MCP tools (Build 37)
 
 - **New tree** `tools/mcp-win/`: `mcp-win.h` / `mcp-win.cpp` / `main.cpp` / `CMakeLists.txt` with 18 tools
   implemented on Win32 + GDI+ (screen capture, window enumeration/activation, app launch, click/move/scroll,
@@ -42,7 +80,7 @@
 
 ---
 
-## 2. WebUI i18n + favicon cache-busting + bigger logo (Build 36)
+## 4. WebUI i18n + favicon cache-busting + bigger logo (Build 36)
 
 - **i18n**: new `src/lib/i18n/index.ts` — the key *is* the English source string and the value is its Chinese
   translation; unknown strings fall through to English (a missing translation never breaks the UI). Locale is
@@ -57,7 +95,7 @@
 
 ---
 
-## 3. Branding: logo/9.png everywhere + embedded Chinese WebUI (Build 35)
+## 5. Branding: logo/9.png everywhere + embedded Chinese WebUI (Build 35)
 
 - **Assets**: `logo/9.png` is cut out on a circle (center (768.5,768.5), r=566, 4x supersampling, 1.2 px
   feather, near-white pixels in the outer ring attenuate alpha), which also removes the "Doubao AI" watermark
@@ -78,7 +116,7 @@
 
 ---
 
-## 4. Whole-conversation rendering: system / tool-result chats are trainable (Build 34)
+## 6. Whole-conversation rendering: system / tool-result chats are trainable (Build 34)
 
 The trainer used to render message by message (to mark the assistant spans). Qwen3.5's template raises
 `No user query found in messages` when there has been no user turn yet, so **any conversation whose first
@@ -105,7 +143,7 @@ older data sets are **bit-identical** (adapter SHA-256 still `04690bf8…69bd72`
 
 ---
 
-## 5. PrismML `prism.hadamard.*` weight rotation (Build 33)
+## 7. PrismML `prism.hadamard.*` weight rotation (Build 33)
 
 PrismML's ternary models (e.g. `Ternary-Bonsai-2-2B-Q2_0.gguf`, `qwen35` architecture + `Q2_0` ternary
 quantization) ship a `prism.hadamard.*` metadata block: **every quantized weight is stored rotated**,
@@ -164,7 +202,7 @@ Details in `HANDOFF.md` § Build 33.
 
 ---
 
-## 6. Training progress bar loses `tok/s` (Build 32)
+## 8. Training progress bar loses `tok/s` (Build 32)
 
 Build 27 appended a live throughput field `%5.1f tok/s` to the training progress line. It was a
 **cumulative average over the whole pass**: the first micro-batches spend their time on disk reads and
@@ -197,7 +235,7 @@ only the `GGML_TYPE_Q1_0` + AVX2 path; on top of that there is the Q4_K decode-k
 
 ---
 
-## 7. Q4_K GEMV software prefetch (Build 31)
+## 9. Q4_K GEMV software prefetch (Build 31)
 
 CPU single-token generation spends almost all of its time in `ggml_gemv_q4_K_8x8_q8_K` (the repacked
 Q4_K decode kernel). On this machine that kernel only reaches 6.0-7.5 GB/s per thread while a plain
@@ -230,7 +268,7 @@ Correctness: the patched kernel produces **bit-identical** output to the previou
 greedy decoding (`--temp 0`) of the real engine yields exactly the same text as Build 30; all 7
 experimental variants match an independent scalar reference (`max_abs_err = 4.8e-07`, tolerance 2.9e-06).
 
-## 8. CLI multi-turn fix (Build 30)
+## 10. CLI multi-turn fix (Build 30)
 
 MoE chat answered `None` from the 2nd turn on: the CLI unconditionally appended the assistant message
 (possibly an empty string) to its history, so a turn that produced no visible output left a dangling
@@ -247,7 +285,7 @@ strict MoE chat templates made the model emit a placeholder token for good. Also
 Measured: `printf '你好\n1+1=?\n' | cli` produced an endless `> ` stream on Build 29
 (1,483,183 lines in 300 s) and exits normally with `Exiting...` (37 lines, exit 0) on Build 30.
 
-## 9. `--mask-history` training-path issue + normalisation (Build 29)
+## 11. `--mask-history` training-path issue + normalisation (Build 29)
 
 Measured: same token stream, `-c 4096`, per-batch loss ~11.9 with `--mask-history` vs ~1.47 with
 `--no-mask-history` (two runs each, bit-identical; labels verified correct; inference PPL of the same
@@ -260,7 +298,7 @@ text is 2.03). **Train with `--no-mask-history`.**
 | `tools/lumina-train/lumina-train.cpp` | modified | note about the `--mask-history` path and the recommended configuration |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | modified | Build 28 -> 29 |
 
-## 10. Training-loss reporting note (Build 28)
+## 12. Training-loss reporting note (Build 28)
 
 The progress-bar loss is a cumulative mean; the CE kernel averages over all rows while
 `ggml_opt_result_loss()` compensates with `ndata/nlabeled` (dataset points vs labelled rows - different
@@ -273,7 +311,7 @@ judge progress with `--dataset-val`.
 | `tools/lumina-train/lumina-train.cpp` | modified | removed the incorrect `-c > 2048` warning; added the `--mask-history` note |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | modified | Build 27 -> 28 |
 
-## 11. Disk-backed training dataset (Build 27)
+## 13. Disk-backed training dataset (Build 27)
 
 The trainer used to accumulate the entire dataset in two `std::vector`s
 (`int32` token ids + `uint8` trainability mask = **5 bytes per token**) and only then serialise it
@@ -296,7 +334,7 @@ byte-identical data:
 | Build 26 | 2074 MB | 29282 rec / 300,021,789 tok / 278,340 datapoints |
 | Build 27 | **645 MB** | identical |
 
-## 12. Training gradient-accumulator fix (Build 26)
+## 14. Training gradient-accumulator fix (Build 26)
 
 For the `llama-finetune` / `llama_opt_epoch()` path (`Lumina-Engine-train`) with
 `n_batch / n_ubatch > 1`, the old code never cleared the gradient accumulators: every optimizer
@@ -316,7 +354,7 @@ grew without bound and the loss climbed (approximately linearly).
 
 ---
 
-## 13. Unified console startup screen (Build 24)
+## 15. Unified console startup screen (Build 24)
 
 Every console tool now prints the same Lumina-Engine startup screen (ASCII logo + build number +
 project links):
@@ -332,7 +370,7 @@ project links):
 
 ---
 
-## 14. `ggml/src/ggml-cpu/q1t.cpp` (new, ~480 lines)
+## 16. `ggml/src/ggml-cpu/q1t.cpp` (new, ~480 lines)
 
 The dedicated Q1_0 inference kernel. Key contents:
 
@@ -490,7 +528,7 @@ ggml_barrier(params->threadpool);
 
 ---
 
-## 15. `ggml/src/ggml-cpu/q1t.h` (new)
+## 17. `ggml/src/ggml-cpu/q1t.h` (new)
 
 ```c
 bool   ggml_cpu_q1t_supports_mul_mat(const struct ggml_tensor * dst);
@@ -501,7 +539,7 @@ void   ggml_compute_forward_mul_mat_q1t(const struct ggml_compute_params * param
 
 ---
 
-## 16. `ggml/src/ggml-cpu/ggml-cpu.c` (modified)
+## 18. `ggml/src/ggml-cpu/ggml-cpu.c` (modified)
 
 ### 3.1 include
 
@@ -543,7 +581,7 @@ if (ggml_cpu_q1t_supports_mul_mat(node)) {
 
 ---
 
-## 17. `ggml/src/ggml-cpu/CMakeLists.txt` (modified)
+## 19. `ggml/src/ggml-cpu/CMakeLists.txt` (modified)
 
 ```cmake
 ggml-cpu/iqp.cpp
@@ -554,7 +592,7 @@ ggml-cpu/q1t.h        # ← new
 
 ---
 
-## 18. `ggml/src/ggml-cpu/arch/x86/quants.c` (modified)
+## 20. `ggml/src/ggml-cpu/arch/x86/quants.c` (modified)
 
 ### 5.1 VNNI macros (file scope)
 
@@ -597,7 +635,7 @@ The same change is applied to the first sub-block and the `K=1..3` loop (2 place
 
 ---
 
-## 19. Binary lookup table inside `q1t.cpp` (Q1LUT, enabled by default)
+## 21. Binary lookup table inside `q1t.cpp` (Q1LUT, enabled by default)
 
 Added inside the same file (no new file):
 
@@ -642,7 +680,7 @@ been removed.
 
 ---
 
-## 20. Lossless model compression container (Build 6/7/8, new)
+## 22. Lossless model compression container (Build 6/7/8, new)
 
 Shrinks the model file **without quantization and without pruning**. New/changed files:
 
@@ -674,7 +712,7 @@ container v1 was 95.30% / 117.9 MiB); the restored SHA-256 matches the original.
 
 ---
 
-## 21. Training engine and dataset support (Build 9/10/11)
+## 23. Training engine and dataset support (Build 9/10/11)
 
 A pure C++ training tool, `tools/lumina-train/` (delivered as `Lumina-Engine-train`), trains LoRA
 adapters (QLoRA) on top of a frozen quantized base. Build 10 added the ggml backward ops needed
@@ -692,7 +730,7 @@ for MoE training (`MUL_MAT_ID`, `REGLU`/`SIGMOID`/`TANH`/`CLAMP`/broadcast `DIV`
 
 ---
 
-## 22. Vulkan backend and default device policy (Build 12)
+## 24. Vulkan backend and default device policy (Build 12)
 
 | File | Type | Description |
 |------|------|-------------|

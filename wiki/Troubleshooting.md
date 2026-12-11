@@ -132,6 +132,22 @@ pp512 时 Q8_128 scratch 约 6.4 MB，可忽略。二值查表（默认启用）
 
 ## 对话 / CLI
 
+### Q: 加了 `--skill`，但模型看不到技能 / `/skills` 是空的？
+
+逐项排查：① 服务端必须用 `--skill` 启动（CLI 会把它转发给自己启动的 server；用
+`--server-base` 连远端时，远端服务端要开）；② 技能目录：项目级 `<cwd>/.agents/skills`、
+`<cwd>/.codex/skills`、`<cwd>/.claude/skills` 等，用户级 `~/.Lumina/skills`（Lumina 专有，
+优先级最高）、`~/.agents/skills` 等；③ 每个技能是 `<name>/SKILL.md` 或扁平 `<name>.md`，
+front matter 里写清 `description`（模型只能靠它判断要不要调用）；④ 请求 `GET /skills` 返回 403
+说明 `--skill` 没生效；⑤ WebUI 里技能走普通工具调用链，确认对话启用了工具。
+
+### Q: 长对话提示上下文不足 / 输出开始丢前文？
+
+Build 40 起 CLI 与 WebUI 会**自动压缩**：每轮生成后若上下文已用掉窗口的 95%，就把较早的消息交给模型
+做结构化摘要、最近 1/4 窗口原文保留（打印 `Compressing context...` → `Done, compressed N tokens /
+This conversation has been compacted M times`）。原始历史不删除，仍可在界面/文件里查看。
+需要立刻腾空间时可在 CLI 输入 `/compact`；`/clear` 仍是彻底清空历史的手段，但不再必需。
+
 ### Q: MoE 模型对话时，第二轮及之后只回 `None`？
 
 Build 30 已修。根因：CLI 把每轮 assistant 回复追加进历史时未检查是否为空；只要某一轮没有可见输出

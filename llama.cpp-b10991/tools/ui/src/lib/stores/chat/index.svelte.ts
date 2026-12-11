@@ -18,6 +18,7 @@ import {
 	StreamConnectionState
 } from '$lib/enums';
 import { ChatService } from '$lib/services/chat.service';
+import { ContextCompactionService } from '$lib/services/context-compaction.service';
 import { DatabaseService } from '$lib/services/database.service';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { agenticStore } from '$lib/stores/agentic/index.svelte';
@@ -1196,6 +1197,30 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					conversationsStore.updateMessageAtIndex(idx, uiUpdate);
 					await conversationsStore.updateCurrentNode(currentMessageId);
 					cleanupStreamingState();
+
+					// Build 40: once the window is nearly full, condense the older history
+					// before the next turn is sent (the chat view keeps every message)
+					try {
+						const compactModel = resolvedModel ?? effectiveModel ?? modelsStore.selectedModelName;
+						const totalContext =
+							modelsStore.props.getModelContextSize(compactModel ?? '') ??
+							modelsStore.props.getModelContextSize(modelsStore.activeModelId ?? '') ??
+							serverStore.contextSize ??
+							0;
+
+						if (totalContext > 0) {
+							const convMessages = await DatabaseService.getConversationMessages(convId);
+
+							await ContextCompactionService.maybeCompact(
+								convId,
+								convMessages,
+								compactModel,
+								totalContext
+							);
+						}
+					} catch (compactionError) {
+						console.warn('[chat] context compaction failed:', compactionError);
+					}
 
 					if (onComplete) await onComplete(content);
 

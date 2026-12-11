@@ -18,6 +18,15 @@ using json = common_json;
 struct cli_timings {
     double prompt_per_second    = 0.0;
     double predicted_per_second = 0.0;
+    // Build 40: raw token counters, used to detect a nearly full context window
+    int prompt_n    = 0;
+    int cache_n     = 0;
+    int predicted_n = 0;
+
+    // tokens currently held by the context after this generation
+    int context_tokens() const {
+        return prompt_n + cache_n + predicted_n;
+    }
 };
 
 struct cli_context_impl;
@@ -39,6 +48,13 @@ struct cli_context {
 
     std::optional<std::ofstream> output_file;
 
+    // Build 40: context size per slot (0 = unknown) and compaction bookkeeping
+    int n_ctx         = 0;
+    int compact_count = 0;
+
+    // Build 41: skills loaded by the server (--skill), name + description
+    std::vector<std::pair<std::string, std::string>> skills;
+
     cli_context(const common_params & params);
     ~cli_context();
 
@@ -56,6 +72,9 @@ struct cli_context {
     static std::atomic<bool> & interrupted();
 
 private:
+    int last_context_tokens = 0;     // tokens reported by the last generation
+    bool last_error_context = false; // the last request overflowed the context
+
     struct generated_content {
         std::string reasoning;
         std::string content;
@@ -64,11 +83,21 @@ private:
     bool generate_completion(generated_content & content_out, cli_timings & timings);
     void fetch_server_props();
     void fetch_tool_catalog();
+    void fetch_skill_catalog();
     // prints each call, runs it through POST /tools and appends the tool result
     // messages; returns false when a call failed and the turn should be abandoned
     bool run_tool_calls(const json & tool_calls);
     void add_system_prompt();
     void push_user_message(const std::string & text);
+
+    // Build 40: automatic context compaction
+    // summarize the older half of the history, keep the recent turns verbatim
+    // force = manual /compact, which compacts even a short history
+    bool compact_context(int used_tokens, bool force = false);
+    // one summarization round-trip against the connected server
+    std::string summarize(const std::string & transcript);
+    // exact count via /tokenize, rough estimate when the endpoint is unavailable
+    int estimate_tokens(const std::string & text);
 
     // check if server have multiple models (router mode)
     // if yes, list them then ask; do nothing otherwise

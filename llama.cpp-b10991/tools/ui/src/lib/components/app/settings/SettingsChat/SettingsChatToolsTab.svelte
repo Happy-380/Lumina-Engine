@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
+	import { t, tVar } from '$lib/i18n';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import { McpServerIdentity, TruncatedText } from '$lib/components/app';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -22,13 +22,15 @@
 	}
 </script>
 
-{#if groups.length === 0}
+{#if groups.length === 0 && toolsStore.skills.length === 0}
 	<div class="py-8 text-center text-sm text-muted-foreground">{t('No tools available')}</div>
 {:else}
 	<div class="space-y-2">
-		<p class="text-sm text-muted-foreground">
-			Applies to new conversations. Tool picks inside a chat only affect that chat.
-		</p>
+		{#if groups.length > 0}
+			<p class="text-sm text-muted-foreground">
+				Applies to new conversations. Tool picks inside a chat only affect that chat.
+			</p>
+		{/if}
 
 		{#each groups as group (group.key)}
 			{@const isExpanded = expandedGroups.has(group.key)}
@@ -133,5 +135,39 @@
 				</Collapsible.Content>
 			</Collapsible.Root>
 		{/each}
+
+		{#if toolsStore.skills.length > 0}
+			{@const skillsOpen = expandedGroups.has('skills')}
+			<Collapsible.Root onOpenChange={() => toggleExpanded('skills')} open={skillsOpen}>
+				<Collapsible.Trigger
+					class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-muted/50"
+				>
+					{#if skillsOpen}
+						<ChevronDown class="h-3.5 w-3.5 shrink-0" />
+					{:else}
+						<ChevronRight class="h-3.5 w-3.5 shrink-0" />
+					{/if}
+
+					<span class="inline-flex min-w-0 items-center gap-1.5 font-medium">
+						{t('Skills')}
+					</span>
+
+					<span class="ml-auto shrink-0 text-xs text-muted-foreground">
+						{tVar('{n} skills', { n: toolsStore.skills.length })}
+					</span>
+				</Collapsible.Trigger>
+
+				<Collapsible.Content>
+					<div class="ml-4 border-l border-border/50 pl-2">
+						{#each toolsStore.skills as skill (skill.name)}
+							<div class="rounded px-2 py-1.5">
+								<div class="text-sm font-medium">{skill.name}</div>
+								<p class="text-xs text-muted-foreground">{skill.description}</p>
+							</div>
+						{/each}
+					</div>
+				</Collapsible.Content>
+			</Collapsible.Root>
+		{/if}
 	</div>
 {/if}

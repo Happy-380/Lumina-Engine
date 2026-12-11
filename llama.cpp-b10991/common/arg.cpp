@@ -3539,6 +3539,21 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
         }
     ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_WIN_TOOLS_LOG"));
     add_opt(common_arg(
+        {"--skill"},
+        {"--no-skill"},
+        "load agent skills and expose them through the \"skill\" tool (default: disabled)\n"
+        "scans the codex / claude / agents skill directories: <cwd>/.agents/skills, <cwd>/.codex/skills,\n"
+        "<cwd>/.claude/skills and the matching user-level directories under %USERPROFILE%\n"
+        "(%USERPROFILE%/.Lumina/skills is the Lumina-specific one with the highest user priority)\n"
+        "(a directory holding SKILL.md or a flat <name>.md); project-level skills win over user-level ones\n"
+        "only the name + description catalog is sent to the model; the full SKILL.md is returned\n"
+        "when the model calls the skill tool\n"
+        "do not enable in untrusted environments",
+        [](common_params & params, bool value) {
+            params.skill = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SKILL"));
+    add_opt(common_arg(
         {"-ag", "--agent"},
         {"-no-ag", "--no-agent"},
         "whether to enable CORS proxy and all built-in tools - do not enable in untrusted environments (default: disabled)\n"

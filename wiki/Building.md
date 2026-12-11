@@ -119,10 +119,10 @@ Clang 会额外构建 `ivybridge/piledriver/cooperlake/zen4/sapphirerapids`，
 MSVC 对分块内核的代码生成略优（+11% vs Clang），Clang 才能构建全部 14 个变体。
 因此交付时把两者合并：
 
-仓库根目录提供了一键脚本，默认组装到 `D:\Lumina-Engine\Lumina-Engine-Bin`：
+仓库根目录提供了一键脚本，默认组装到 `C:\Lumina-Engine\Lumina-Engine-Bin`：
 
 ```bat
-D:\Lumina-Engine\build-bin.bat
+C:\Lumina-Engine\build-bin.bat
 ```
 
 它等价于：
@@ -170,9 +170,9 @@ Lumina-Engine-Bin/          # Build 31 起也是 clang 构建的输出目录
 └─ *-impl.dll             # 各工具的伴随库
 ```
 
-`Lumina-Engine-Bin/`（即仓库根目录下、与源码目录同级）为最终的 **55 文件**交付集（含 14 个 CPU 变体 + `ggml-vulkan.dll` + 运行库），
+`Lumina-Engine-Bin/`（即仓库根目录下、与源码目录同级）为最终的 **56 文件**交付集（含 14 个 CPU 变体 + `ggml-vulkan.dll` + 运行库），
 也是**唯一的交付目录**。clang 构建直接写入这里；只有 MSVC 树保留自己的
-`build-release\bin`（它是 9 个 MSVC 变体的产地，也是“没有 clang 时”的回退基底）。旧入口 `D:\Lumina-Engine\llama` 已删除。
+`build-release\bin`（它是 9 个 MSVC 变体的产地，也是“没有 clang 时”的回退基底）。旧入口 `C:\Lumina-Engine\llama` 已删除。
 也可直接调用 `bench\assemble_bin.bat` 只做组装。详见 [Delivery](Delivery.md)。
 
 ---

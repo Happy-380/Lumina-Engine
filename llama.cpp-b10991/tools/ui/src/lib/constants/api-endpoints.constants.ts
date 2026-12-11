@@ -21,6 +21,12 @@ export const API_TOOLS = {
 	LIST: '/tools'
 };
 
+// agent skills (Build 41): catalog only, the full SKILL.md is returned by the
+// server when the model calls the "skill" tool
+export const API_SKILLS = {
+	LIST: './skills'
+};
+
 // resumable stream routes, the conv::model identity travels as the conv_id query param
 // because model names can contain slashes that a path segment cannot carry
 // resume retry cadence while the owning model is still loading (server answers 503)

@@ -1919,6 +1919,71 @@ struct server_win_tool : server_tool {
     }
 };
 
+//
+// server_skill_tool: exposes the agent skill catalog (Build 41) as one tool.
+// The tool definition carries name + description of every skill. Invoking it
+// returns the complete SKILL.md of the requested skill, so descriptions are the
+// only skill text the model sees until it actually needs one.
+//
+struct server_skill_tool : server_tool {
+    std::vector<common_skill> skills;
+
+    explicit server_skill_tool(std::vector<common_skill> loaded) : skills(std::move(loaded)) {
+        name = "skill";
+        display_name = "skill";
+        permission_write = false;
+        support_stream = false;
+    }
+
+    std::string type() const override { return "skill"; }
+
+    json get_definition() const override {
+        std::string description =
+            "Load the complete instructions of an agent skill. Only the catalog (name and description) is "
+            "visible up front; call this tool with the skill name when the task matches one of the entries, "
+            "then follow the returned SKILL.md. Available skills:\n";
+        description += common_skills_catalog(skills);
+
+        json names = json::array();
+        for (const auto & s : skills) {
+            names.push_back(s.name);
+        }
+
+        json parameters = {
+            {"type", "object"},
+            {"properties", json::object({
+                {"name", json{
+                    {"type", "string"},
+                    {"enum", names},
+                }},
+            })},
+            {"required", json::array({json("name")})},
+        };
+
+        return {
+            {"type", "function"},
+            {"function", {
+                {"name", name},
+                {"description", description},
+                {"parameters", parameters},
+            }},
+        };
+    }
+
+    json invoke(json params, server_tool::stream *) const override {
+        const std::string want = json_value(params, "name", std::string());
+        if (want.empty()) {
+            return {{"error", "missing \"name\" parameter"}};
+        }
+        for (const auto & s : skills) {
+            if (s.name == want) {
+                return {{"plain_text_response", common_skills_body(s)}};
+            }
+        }
+        return {{"error", string_format("unknown skill \"%s\"", want.c_str())}};
+    }
+};
+
 // resolves --tools-runtime into the isolate that every tool call runs through
 // spec() returns the runtime string make_tools_io() takes, and runs once per tool call
 struct server_tools_runtime {
@@ -2077,7 +2142,8 @@ static std::unique_ptr<server_tools_runtime> make_tools_runtime(const std::strin
 void server_tools::setup(const std::vector<std::string> & enabled_tools,
                          server_mcp & mcp_mgr,
                          const std::string & tools_runtime,
-                         bool win_tools) {
+                         bool win_tools,
+                         const std::vector<common_skill> & skills) {
     if (!tools_runtime.empty()) {
         runtime = make_tools_runtime(tools_runtime);
     }
@@ -2161,6 +2227,20 @@ void server_tools::setup(const std::vector<std::string> & enabled_tools,
         }
         if (n_added > 0) {
             SRV_INF("Added %zu native desktop tools\n", n_added);
+        }
+    }
+
+    // agent skills (Build 41): one tool whose description is the name+description catalog
+    if (!skills.empty()) {
+        std::unordered_set<std::string> taken;
+        for (const auto & t : tools) {
+            taken.insert(t->name);
+        }
+        if (taken.count("skill") > 0) {
+            SRV_WRN("%s", "the \"skill\" tool collides with an existing tool, skipping the skills\n");
+        } else {
+            tools.push_back(std::make_unique<server_skill_tool>(skills));
+            SRV_INF("Added %zu agent skill(s) as the \"skill\" tool\n", skills.size());
         }
     }
 

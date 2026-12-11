@@ -35,7 +35,8 @@ export type {
 	ApiRouterModelsUnloadRequest,
 	ApiRouterModelsUnloadResponse,
 	AudioInputFormat,
-	ApiStreamSession
+	ApiStreamSession,
+	ApiSkillInfo
 } from './api';
 
 // Chat types

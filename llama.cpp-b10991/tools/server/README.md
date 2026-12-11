@@ -4,6 +4,19 @@ Fast, lightweight, pure C/C++ HTTP server based on [httplib](https://github.com/
 
 Set of LLM REST APIs and a web UI to interact with llama.cpp.
 
+> **Context compaction (Build 40, client side):** `Lumina-Engine-cli` and the bundled WebUI watch the
+> `timings` of every response (`prompt_n + cache_n + predicted_n`) against `n_ctx` from `/props`.
+> At 95% of the window they replace the older history with a model-written summary and keep the most
+> recent quarter of the window verbatim; the full history is preserved on the client. The server only
+> has to provide `/props`, `/tokenize` and regular chat completions - no extra flag is needed.
+
+> **Agent skills (Build 41, `--skill`):** scans the codex / claude / agents skill directories
+> (project level under the server's working directory, user level including `~/.Lumina/skills`) and
+> registers one `skill` tool. The tool definition carries only the `name + description` catalog; the
+> complete `SKILL.md` is returned as the tool result when the model calls it. `GET /skills` returns
+> the catalog (403 when `--skill` is off) and the tool is reachable through `GET/POST /tools`, so the
+> WebUI picks it up through its regular tool pipeline.
+
 **Features:**
  * LLM inference of F16 and quantized models on GPU and CPU
  * [OpenAI API](https://github.com/openai/openai-openapi) compatible chat completions, responses, and embeddings routes

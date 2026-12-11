@@ -1,7 +1,7 @@
 # Lumina-Engine 三段式训练流程（Stage1 → Stage2 → Stage3）
 
 > 适用：`SmallThinker-4BA0.6B-Instruct`（MoE）QLoRA 三阶段微调
-> 工具：`Lumina-Engine-Bin\Lumina-Engine-train.exe`（Build 34）
+> 工具：`Lumina-Engine-Bin\Lumina-Engine-train.exe`（Build 40）
 >
 > **Build 33：训练代码与数值未变**（只新增 `prism.hadamard.*` 旋转推理支持 + 版本号）。
 > 顺带确认一个**既有**限制（与 Build 33 无关）：Qwen3.5 系列（`qwen35`）在 `-b/-ub ≥ 96` 时会触发
@@ -86,7 +86,7 @@ stage3.lora.gguf   ← 累计包含 stage1+stage2+stage3，单独加载即可
 | 用途 | 路径 |
 |------|------|
 | 基座模型 | `D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf` |
-| 训练工具 | `D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe` |
+| 训练工具 | `C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe` |
 | Stage1 训练 / 验证 | `D:\Dataset\data\stage1_pt\train.jsonl` / `D:\Dataset\data\stage1_pt\val.jsonl` |
 | Stage2 训练 / 验证 | `D:\Dataset\data\stage2_sft\train.jsonl` / `D:\Dataset\data\stage2_sft\val.jsonl` |
 | Stage3 训练 / 验证 | `D:\Dataset\data\stage3_persona\train.jsonl` / `D:\Dataset\data\stage3_persona\val.jsonl` |
@@ -110,7 +110,7 @@ if not exist D:\Dataset\output mkdir D:\Dataset\output
 ### Stage1 —— 继续预训练（PT，`{"text": ...}`）
 
 ```bat
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage1_pt\train.jsonl --dataset-val D:\Dataset\data\stage1_pt\val.jsonl -c 8192 -b 2048 -ub 128 --cpu-cores 0 -lr 1e-4 --epochs 1 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 -o D:\Dataset\output\stage1.lora.gguf --no-mask-history
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage1_pt\train.jsonl --dataset-val D:\Dataset\data\stage1_pt\val.jsonl -c 8192 -b 2048 -ub 128 --cpu-cores 0 -lr 1e-4 --epochs 1 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 -o D:\Dataset\output\stage1.lora.gguf --no-mask-history
 ```
 
 > 续训（用户常用）：在同样的命令后加 `--resume`；`--save-steps 50` 与 `--save-every-steps` 等价。
@@ -118,7 +118,7 @@ D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4B
 ### Stage2 —— 长上下文指令微调（SFT，`{"messages": ...}`，从 stage1 继续）
 
 ```bat
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage2_sft\train.jsonl --dataset-val D:\Dataset\data\stage2_sft\val.jsonl --init-lora D:\Dataset\output\stage1.lora.gguf -c 8192 -b 2048 -ub 128 --cpu-cores 0 -lr 5e-5 --epochs 2 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 -o D:\Dataset\output\stage2.lora.gguf --no-mask-history
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage2_sft\train.jsonl --dataset-val D:\Dataset\data\stage2_sft\val.jsonl --init-lora D:\Dataset\output\stage1.lora.gguf -c 8192 -b 2048 -ub 128 --cpu-cores 0 -lr 5e-5 --epochs 2 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 -o D:\Dataset\output\stage2.lora.gguf --no-mask-history
 ```
 
 > 如需 stage2 从基座独立训练（不接 stage1），删掉 `--init-lora D:\Dataset\output\stage1.lora.gguf` 即可；本文默认按 stage1 → stage2 → stage3 链式训练。
@@ -130,7 +130,7 @@ D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4B
 > **不传 `--init-lora` 就是从基座独立训练**——不是本文推荐的流程。
 
 ```bat
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage3_persona\train.jsonl --dataset-val D:\Dataset\data\stage3_persona\val.jsonl --init-lora D:\Dataset\output\stage2.lora.gguf -c 2048 -b 2048 -ub 128 --cpu-cores 0 -lr 5e-5 --epochs 1 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 -o D:\Dataset\output\stage3.lora.gguf --no-mask-history
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage3_persona\train.jsonl --dataset-val D:\Dataset\data\stage3_persona\val.jsonl --init-lora D:\Dataset\output\stage2.lora.gguf -c 2048 -b 2048 -ub 128 --cpu-cores 0 -lr 5e-5 --epochs 1 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 -o D:\Dataset\output\stage3.lora.gguf --no-mask-history
 ```
 
 ---
@@ -162,7 +162,7 @@ D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4B
 训练中断后，原命令**加上** `--resume` 再跑一次即可（其余参数保持一致）：
 
 ```bat
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage2_sft\train.jsonl --dataset-val D:\Dataset\data\stage2_sft\val.jsonl --init-lora D:\Dataset\output\stage1.lora.gguf -c 8192 -b 2048 -ub 128 --cpu-cores 0 -lr 5e-5 --epochs 2 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 --resume -o D:\Dataset\output\stage2.lora.gguf --no-mask-history
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage2_sft\train.jsonl --dataset-val D:\Dataset\data\stage2_sft\val.jsonl --init-lora D:\Dataset\output\stage1.lora.gguf -c 8192 -b 2048 -ub 128 --cpu-cores 0 -lr 5e-5 --epochs 2 -lora-rank 64 -lora-alpha 128 --save-steps 500 --save-every-epochs 1 --keep-last 3 --resume -o D:\Dataset\output\stage2.lora.gguf --no-mask-history
 ```
 
 > `--resume` 找的是**同名输出的检查点**；`--init-lora` 是**阶段起点**，两者可以同时出现：有检查点就用检查点，没有就用 `--init-lora`。
@@ -173,10 +173,10 @@ D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4B
 
 ```bat
 REM 人设推理：只挂 stage3（已累计 stage1+stage2+stage3）
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-cli.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --lora D:\Dataset\output\stage3.lora.gguf -p "你好，你是谁？" -n 128 -t 8
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-cli.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --lora D:\Dataset\output\stage3.lora.gguf -p "你好，你是谁？" -n 128 -t 8
 
 REM 通用指令 / Markdown：挂 stage2
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-cli.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --lora D:\Dataset\output\stage2.lora.gguf -p "用 Markdown 表格对比 HTTP 与 HTTPS" -n 256 -t 8
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-cli.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --lora D:\Dataset\output\stage2.lora.gguf -p "用 Markdown 表格对比 HTTP 与 HTTPS" -n 256 -t 8
 
 REM 想弱化人设强度：--lora-scaled D:\Dataset\output\stage3.lora.gguf:0.8
 ```
@@ -200,7 +200,7 @@ REM 想弱化人设强度：--lora-scaled D:\Dataset\output\stage3.lora.gguf:0.8
 如仓库里 `configs/*.yaml` 对应的 LLaMA-Factory。）
 
 ```bat
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage3_persona\train.jsonl --dataset-val D:\Dataset\data\stage3_persona\val.jsonl --dataset-limit 500 -c 1024 -b 1024 -ub 128 --cpu-cores 8 -lr 5e-5 --epochs 1 -lora-rank 64 -lora-alpha 128 --save-steps 20 --keep-last 3 -o D:\Dataset\output\stage3.trial.lora.gguf --no-mask-history
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf --dataset D:\Dataset\data\stage3_persona\train.jsonl --dataset-val D:\Dataset\data\stage3_persona\val.jsonl --dataset-limit 500 -c 1024 -b 1024 -ub 128 --cpu-cores 8 -lr 5e-5 --epochs 1 -lora-rank 64 -lora-alpha 128 --save-steps 20 --keep-last 3 -o D:\Dataset\output\stage3.trial.lora.gguf --no-mask-history
 ```
 
 也可用 `--dataset-max-tokens 2000000` 限制 token 数。试跑通过后再去掉 `--dataset-limit` / `--dataset-max-tokens` 跑全量。
@@ -232,7 +232,7 @@ D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe -m D:\SmallThinker-4B
 3. **续训**在 WSP 后的**合并权重**上做新的 LoRA（不带 `--init-lora`）：
 
 ```bat
-D:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe ^
+C:\Lumina-Engine\Lumina-Engine-Bin\Lumina-Engine-train.exe ^
   -m "D:61029\model\LuminaLite-V1-Q4_K_M.gguf" ^
   --dataset "D:61029\dataset	rain_stage6v2.jsonl" ^
   --dataset-val "D:61029\datasetal_stage6v2.jsonl" ^

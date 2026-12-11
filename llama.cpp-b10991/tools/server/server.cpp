@@ -365,14 +365,44 @@ int llama_server(common_params & params, int argc, char ** argv) {
         mcp_win::configure(wopts);
     }
 
-    if (!params.server_tools.empty() || !mcp_mgr.empty() || params.win_tools || params.win_mcp) {
+    // Build 41: agent skills (codex / claude / agents layout). Scanned once at
+    // startup; only the name+description catalog goes to the model, the full
+    // SKILL.md is read when the model calls the "skill" tool.
+    std::vector<common_skill> skills;
+    if (params.skill) {
+        skills = common_skills_scan();
+        SRV_INF("agent skills: %zu loaded\n", skills.size());
+        for (const auto & skill : skills) {
+            SRV_DBG("  skill \"%s\" <- %s\n", skill.name.c_str(), skill.path.c_str());
+        }
+        if (skills.empty()) {
+            SRV_WRN("%s", "--skill is enabled but no skill was found in the project or user skill directories\n");
+        }
+        ctx_http.get("/skills", ex_wrapper([skills](const server_http_req &) -> server_http_res_ptr {
+            auto res = std::make_unique<server_http_res>();
+            json list = json::array();
+            for (const auto & skill : skills) {
+                list.push_back({
+                    {"name",        skill.name},
+                    {"description", skill.description},
+                    {"path",        skill.path},
+                });
+            }
+            res->status = 200;
+            res->content_type = "application/json; charset=utf-8";
+            res->data = safe_json_to_str({{"skills", list}});
+            return res;
+        }));
+    }
+
+    if (!params.server_tools.empty() || !mcp_mgr.empty() || params.win_tools || params.win_mcp || params.skill) {
         try {
-            tools.setup(params.server_tools, mcp_mgr, params.server_tools_runtime, params.win_tools);
+            tools.setup(params.server_tools, mcp_mgr, params.server_tools_runtime, params.win_tools, skills);
         } catch (const std::exception & e) {
             SRV_ERR("tools setup failed: %s\n", e.what());
             return 1;
         }
-        if (params.win_tools || !params.server_tools.empty() || !mcp_mgr.empty()) {
+        if (params.win_tools || !params.server_tools.empty() || !mcp_mgr.empty() || params.skill) {
             ctx_http.get ("/tools",           ex_wrapper(tools.handle_get));
             ctx_http.post("/tools",           ex_wrapper(tools.handle_post));
         } else {
@@ -427,9 +457,13 @@ int llama_server(common_params & params, int argc, char ** argv) {
         if (params.win_mcp) {
             warn_names.push_back("MCP endpoint for native desktop tools (--win-mcp)");
         }
+        if (params.skill) {
+            warn_names.push_back("agent skills (--skill)");
+        }
     } else {
         ctx_http.get ("/tools",           ex_wrapper(res_403));
         ctx_http.post("/tools",           ex_wrapper(res_403));
+        ctx_http.get ("/skills",          ex_wrapper(res_403));
         ctx_http.get ("/mcp",             ex_wrapper(res_403));
         ctx_http.post("/mcp",             ex_wrapper(res_403));
     }

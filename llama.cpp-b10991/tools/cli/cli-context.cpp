@@ -21,6 +21,7 @@ struct cli_context_impl {
     json messages      = json::array();
     json pending_media = json::array(); // staged multimodal content parts
     json tools         = json::array(); // tool definitions fetched from /tools (empty = tools off)
+    std::set<std::string> loaded_skills; // Build 41: skills already sent to the model
 };
 
 cli_context::cli_context(const common_params & params) : params(params), impl(new cli_context_impl()) {}
@@ -163,8 +164,12 @@ bool cli_context::init() {
     fetch_server_props();
 
     // Build 37: --mcp turns the chat loop into a (small) agent loop
-    if (params.win_tools) {
+    // Build 41: --skill adds the server's "skill" tool, so the same loop applies
+    if (params.win_tools || params.skill) {
         fetch_tool_catalog();
+    }
+    if (params.skill) {
+        fetch_skill_catalog();
     }
 
     if (!params.out_file.empty()) {
@@ -190,6 +195,10 @@ void cli_context::fetch_server_props() {
         }
         model_ftype = props.value("model_ftype", "");
         build_info = props.value("build_info", "");
+        // Build 40: context window per slot, the trigger for automatic compaction
+        if (props.contains("default_generation_settings") && props.at("default_generation_settings").is_object()) {
+            n_ctx = props.at("default_generation_settings").value("n_ctx", 0);
+        }
         if (props.contains("modalities") && props.at("modalities").is_object()) {
             const auto & modalities = props.at("modalities");
             has_vision = modalities.value("vision", false);
@@ -272,6 +281,289 @@ bool cli_context::list_and_ask_models() {
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// Build 40: context compaction
+//
+// When a conversation fills the context window (95% or more), the older half
+// of the history is condensed into one summary by the model itself and the
+// recent turns are kept verbatim. Nothing is deleted from the visible chat:
+// only what is sent to the model changes, the same design used by Pi.
+// ---------------------------------------------------------------------------
+
+static const char * COMPACT_SYSTEM_PROMPT =
+    "You compress conversation context. Summarize the transcript below so that another "
+    "assistant can continue the work without the original messages. Keep every fact that "
+    "matters: the user's goal and preferences, constraints, decisions and their reasons, "
+    "file paths, commands, code identifiers, tool results, errors, the current state and "
+    "open questions. Be dense and factual, drop small talk and repetition, never invent "
+    "anything. Reply with the summary only, without a preamble.";
+
+// visible text of a message (multimodal parts: text only, binary data is skipped)
+static std::string json_content_text(const json & msg) {
+    if (!msg.contains("content")) {
+        return "";
+    }
+    const json & content = msg.at("content");
+    if (content.is_string()) {
+        return content.get<std::string>();
+    }
+    if (content.is_array()) {
+        std::string out;
+        for (size_t i = 0; i < content.size(); ++i) {
+            const json & part = content.at(i);
+            if (part.is_object() && part.contains("type") && part.contains("text")) {
+                out += part.value("text", std::string());
+            }
+        }
+        return out;
+    }
+    return "";
+}
+
+// cheap per-message estimate, used only to find the cut point
+static int rough_tokens(const std::string & text) {
+    return (int) (text.size() + 3) / 4;
+}
+
+// render messages into the transcript shape the summarizer expects
+template <typename Fn>
+static std::string flatten_messages(size_t n, Fn get) {
+    std::string out;
+    for (size_t i = 0; i < n; ++i) {
+        const json & msg = get(i);
+        std::string text = json_content_text(msg);
+        if (text.empty()) {
+            continue;
+        }
+        if (text.size() > 6000) {
+            text = text.substr(0, 6000) + "\n[...truncated...]";
+        }
+        out += msg.value("role", std::string("user"));
+        out += ": ";
+        out += text;
+        out += "\n\n";
+    }
+    return out;
+}
+
+// Build 40: recognises the server's context overflow error, both as parsed JSON
+// and as the raw response body of a failed request
+static bool is_context_overflow(const json & err) {
+    if (!err.contains("error")) {
+        return false;
+    }
+    const json & e = err.at("error");
+    if (!e.is_object()) {
+        return false;
+    }
+    if (e.contains("type") && e.at("type").is_string()) {
+        if (e.at("type").get<std::string>() == "exceed_context_size_error") {
+            return true;
+        }
+    }
+    if (e.contains("message") && e.at("message").is_string()) {
+        const std::string msg = e.at("message").get<std::string>();
+        return msg.find("context size") != std::string::npos;
+    }
+    return false;
+}
+
+static bool is_context_overflow(const std::string & body) {
+    return body.find("exceed_context_size_error") != std::string::npos ||
+           body.find("exceeds the available context size") != std::string::npos;
+}
+
+int cli_context::estimate_tokens(const std::string & text) {
+    if (text.empty()) {
+        return 0;
+    }
+    try {
+        json req = {{ "content", text }};
+        json res = json::parse(client.post("/tokenize", req.dump()));
+        if (res.contains("tokens") && res.at("tokens").is_array()) {
+            return (int) res.at("tokens").size();
+        }
+    } catch (...) {
+        // /tokenize is missing on some remote servers, the rough estimate is good enough
+    }
+    return rough_tokens(text);
+}
+
+std::string cli_context::summarize(const std::string & transcript) {
+    json body = {
+        { "messages", json::array({
+            json {{ "role", "system" }, { "content", COMPACT_SYSTEM_PROMPT }},
+            json {{ "role", "user"   }, { "content", transcript }},
+        }) },
+        { "stream",      false },
+        { "temperature", 0.0 },
+        // never ask for more output than the window can hold
+        { "max_tokens",  std::max(128, std::min(1024, (n_ctx > 0 ? n_ctx : 8192) / 8)) },
+    };
+    if (!client.model.empty()) {
+        body["model"] = client.model;
+    }
+
+    json res = json::parse(client.post("/v1/chat/completions", body.dump()));
+    if (res.contains("error")) {
+        throw std::runtime_error(format_error_message(res));
+    }
+    if (!res.contains("choices") || !res.at("choices").is_array() || res.at("choices").empty()) {
+        throw std::runtime_error("invalid summarization response");
+    }
+    const json & choice = res.at("choices").at(0);
+    if (!choice.contains("message")) {
+        throw std::runtime_error("summarization response has no message");
+    }
+    std::string summary = json_content_text(choice.at("message"));
+    if (summary.empty()) {
+        throw std::runtime_error("the model returned an empty summary");
+    }
+    return summary;
+}
+
+bool cli_context::compact_context(int used_tokens, bool force) {
+    const size_t n_msgs = impl->messages.size();
+    size_t first = 0;
+    if (n_msgs > 0 && impl->messages.at(0).value("role", std::string()) == "system") {
+        first = 1;
+    }
+    if (n_msgs < first + 2) {
+        ui::show_info("\n[nothing to compact yet]\n");
+        return false;
+    }
+
+    const int window      = n_ctx > 0 ? n_ctx : 8192;
+    // keep the last quarter of the window verbatim, between 256 and 20000 tokens
+    const int keep_recent = std::max(256, std::min(20000, window / 4));
+
+    std::vector<int> est(n_msgs, 0);
+    for (size_t i = 0; i < n_msgs; ++i) {
+        est[i] = rough_tokens(json_content_text(impl->messages.at(i))) + 4;
+    }
+
+    size_t cutoff = n_msgs;
+    int kept = 0;
+    while (cutoff > first) {
+        const int t = est[cutoff - 1];
+        if (kept + t > keep_recent && (n_msgs - cutoff) >= 2) {
+            break;
+        }
+        kept += t;
+        cutoff--;
+    }
+    // the kept window must start at a user turn, otherwise a tool result or an
+    // assistant reply would lead the history without its question
+    while (cutoff > first && impl->messages.at(cutoff).value("role", std::string()) != "user") {
+        cutoff--;
+    }
+    if (cutoff <= first || cutoff >= n_msgs) {
+        // a manual /compact still folds a short history, keeping the last exchange
+        if (force && n_msgs - first > 2) {
+            cutoff = n_msgs - 2;
+            while (cutoff > first && impl->messages.at(cutoff).value("role", std::string()) != "user") {
+                cutoff--;
+            }
+        }
+        if (cutoff <= first || cutoff >= n_msgs) {
+            ui::show_info("\n[nothing to compact yet]\n");
+            return false;
+        }
+    }
+
+    int before = used_tokens;
+    // tokenize the current history once: it gives a real "before" size even when
+    // the last request did not report timings (e.g. a manual /compact)
+    const int history_tokens = estimate_tokens(flatten_messages(n_msgs - first, [&](size_t i) -> const json & {
+        return impl->messages.at(first + i);
+    }));
+    before = std::max(before, history_tokens);
+
+    ui::show_info("\n[compressing context...]\n");
+
+    try {
+        // summarize in chunks that comfortably fit the window, then merge the
+        // chunk summaries until a single one remains (map-reduce over the history)
+        const int chunk_budget = std::max(256, window / 2 - 256);
+        std::vector<std::string> summaries;
+        std::string chunk;
+        int chunk_tokens = 0;
+
+        for (size_t i = first; i < cutoff; ++i) {
+            std::string text = json_content_text(impl->messages.at(i));
+            if (text.empty()) {
+                continue;
+            }
+            const size_t text_limit = std::max<size_t>(512, std::min<size_t>(6000, (size_t) chunk_budget * 4));
+            if (text.size() > text_limit) {
+                text = text.substr(0, text_limit) + "\n[...truncated...]";
+            }
+            std::string line = impl->messages.at(i).value("role", std::string("user"));
+            line += ": ";
+            line += text;
+            line += "\n\n";
+
+            const int t = rough_tokens(line);
+            if (!chunk.empty() && chunk_tokens + t > chunk_budget) {
+                summaries.push_back(summarize(chunk));
+                chunk.clear();
+                chunk_tokens = 0;
+            }
+            chunk += line;
+            chunk_tokens += t;
+        }
+        if (!chunk.empty()) {
+            summaries.push_back(summarize(chunk));
+        }
+        if (summaries.empty()) {
+            throw std::runtime_error("there is no text to summarize");
+        }
+
+        while (summaries.size() > 1) {
+            std::vector<std::string> merged;
+            merged.reserve(summaries.size() / 2 + 1);
+            for (size_t i = 0; i < summaries.size(); i += 2) {
+                if (i + 1 < summaries.size()) {
+                    merged.push_back(summarize(summaries[i] + "\n\n" + summaries[i + 1]));
+                } else {
+                    merged.push_back(summaries[i]);
+                }
+            }
+            summaries.swap(merged);
+        }
+
+        // rebuild: system prompt + summary + the recent turns verbatim
+        json rebuilt = json::array();
+        if (first == 1) {
+            rebuilt.push_back(impl->messages.at(0));
+        }
+        rebuilt.push_back({
+            { "role",    "user" },
+            { "content", "[Summary of the earlier conversation - older messages were compressed automatically to save context]\n\n" + summaries.front() },
+        });
+        for (size_t i = cutoff; i < n_msgs; ++i) {
+            rebuilt.push_back(impl->messages.at(i));
+        }
+
+        const int after = estimate_tokens(flatten_messages(rebuilt.size(), [&](size_t i) -> const json & {
+            return rebuilt.at(i);
+        }));
+        const int saved = std::max(0, before - after);
+
+        impl->messages = std::move(rebuilt);
+        compact_count++;
+        last_context_tokens = after;
+
+        ui::show_message(string_format(
+            "\nDone, compressed %d tokens\nThis conversation has been compacted %d %s.\n",
+            saved, compact_count, compact_count == 1 ? "time" : "times"));
+        return true;
+    } catch (const std::exception & e) {
+        ui::show_error(string_format("context compaction failed: %s", e.what()));
+        return false;
+    }
+}
+
 void cli_context::fetch_tool_catalog() {
     try {
         json tools = json::parse(client.get("/tools"));
@@ -284,11 +576,27 @@ void cli_context::fetch_tool_catalog() {
             }
         }
         if (!impl->tools.empty()) {
-            ui::show_info(string_format("\n[MCP tools enabled: %d tool(s) from /tools]\n", (int) impl->tools.size()));
+            ui::show_info(string_format("\n[tools enabled: %d tool(s) from /tools]\n", (int) impl->tools.size()));
         }
     } catch (const std::exception & e) {
         // a server without tools answers 403 here; that is not fatal
         ui::show_info(string_format("\n[MCP tools unavailable: %s]\n", e.what()));
+    }
+}
+
+void cli_context::fetch_skill_catalog() {
+    try {
+        json res = json::parse(client.get("/skills"));
+        if (!res.contains("skills") || !res.at("skills").is_array()) {
+            return;
+        }
+        for (const auto & s : res.at("skills")) {
+            skills.emplace_back(s.value("name", std::string()), s.value("description", std::string()));
+        }
+        ui::show_info(string_format("\n[skills enabled: %d skill(s)]\n", (int) skills.size()));
+    } catch (const std::exception & e) {
+        // a server without --skill answers 403 here; that is not fatal
+        ui::show_info(string_format("\n[skills unavailable: %s]\n", e.what()));
     }
 }
 
@@ -318,17 +626,38 @@ bool cli_context::run_tool_calls(const json & tool_calls) {
             if (params_json.is_discarded()) {
                 params_json = json::object();
             }
-            json req = {
-                {"tool",   name},
-                {"params", std::move(params_json)},
-            };
-            json res = json::parse(client.post("/tools", req.dump()));
-            if (res.contains("error")) {
-                result_text = "error: " + res.at("error").dump();
-            } else if (res.contains("plain_text_response")) {
-                result_text = res.at("plain_text_response").get<std::string>();
-            } else {
-                result_text = res.dump();
+
+            // Build 41: a skill body is large; returning it twice would duplicate
+            // a whole document in the history. Tell the model it is already there.
+            bool skip_call = false;
+            if (name == "skill") {
+                const std::string skill_name = params_json.value("name", std::string());
+                if (!skill_name.empty()) {
+                    if (impl->loaded_skills.count(skill_name) > 0) {
+                        result_text = string_format(
+                            "The skill \"%s\" is already loaded earlier in this conversation. "
+                            "Do not call this tool again; follow those instructions and answer the user.",
+                            skill_name.c_str());
+                        skip_call = true;
+                    } else {
+                        impl->loaded_skills.insert(skill_name);
+                    }
+                }
+            }
+
+            if (!skip_call) {
+                json req = {
+                    {"tool",   name},
+                    {"params", std::move(params_json)},
+                };
+                json res = json::parse(client.post("/tools", req.dump()));
+                if (res.contains("error")) {
+                    result_text = "error: " + res.at("error").dump();
+                } else if (res.contains("plain_text_response")) {
+                    result_text = res.at("plain_text_response").get<std::string>();
+                } else {
+                    result_text = res.dump();
+                }
             }
         } catch (const std::exception & e) {
             result_text = std::string("error: ") + e.what();
@@ -437,6 +766,7 @@ bool cli_context::generate_completion(generated_content & content_out, cli_timin
     }
 
     bool stream_error = false;
+    last_error_context = false;
 
     ui::assistant_turn a;
 
@@ -456,6 +786,7 @@ bool cli_context::generate_completion(generated_content & content_out, cli_timin
         }
         if (chunk.contains("error")) {
             stream_error = true;
+            last_error_context = last_error_context || is_context_overflow(chunk);
             ui::show_error(format_error_message(chunk));
             return;
         }
@@ -463,6 +794,11 @@ bool cli_context::generate_completion(generated_content & content_out, cli_timin
             const auto & t = chunk.at("timings");
             timings.prompt_per_second    = t.value("prompt_per_second",    0.0);
             timings.predicted_per_second = t.value("predicted_per_second", 0.0);
+            // Build 40: token counters, prompt_n + cache_n + predicted_n is the
+            // number of tokens currently held by the context
+            timings.prompt_n    = t.value("prompt_n",    0);
+            timings.cache_n     = t.value("cache_n",     0);
+            timings.predicted_n = t.value("predicted_n", 0);
         }
         if (!chunk.contains("choices") || !chunk.at("choices").is_array() || chunk.at("choices").empty()) {
             return;
@@ -533,6 +869,7 @@ bool cli_context::generate_completion(generated_content & content_out, cli_timin
     a.finish();
 
     if (!err.empty()) {
+        last_error_context = last_error_context || is_context_overflow(err);
         ui::show_error(format_error_message(err));
         return false;
     }
@@ -565,6 +902,9 @@ int cli_context::run() {
         banner += "ftype      : " + model_ftype + "\n";
     }
     banner += "modalities : " + modalities + "\n";
+    if (params.skill) {
+        banner += "skills     : " + std::to_string(skills.size()) + " loaded\n";
+    }
     if (!params.system_prompt.empty()) {
         banner += "using custom system prompt\n";
     }
@@ -573,6 +913,10 @@ int cli_context::run() {
     banner += "  /exit or Ctrl+C     stop or exit\n";
     banner += "  /regen              regenerate the last response\n";
     banner += "  /clear              clear the chat history\n";
+    banner += "  /compact            compress the context now (automatic at 95% of the window)\n";
+    if (params.skill) {
+        banner += "  /skills             list the loaded skills\n";
+    }
     banner += "  /read <file>        add a text file\n";
     banner += "  /glob <pattern>     add text files using globbing pattern\n";
     if (has_vision) {
@@ -667,7 +1011,24 @@ int cli_context::run() {
             add_system_prompt();
 
             impl->pending_media = json::array();
+            impl->loaded_skills.clear();
+            compact_count = 0;
+            last_context_tokens = 0;
             ui::show_message("Chat history cleared.");
+            continue;
+        } else if (string_starts_with(buffer, "/compact")) {
+            compact_context(last_context_tokens, true);
+            continue;
+        } else if (string_starts_with(buffer, "/skills") && params.skill) {
+            if (skills.empty()) {
+                ui::show_message("No skills loaded. Start the server with --skill to enable them.");
+            } else {
+                std::string list = "Loaded skills:\n";
+                for (const auto & skill : skills) {
+                    list += "  " + skill.first + " - " + skill.second + "\n";
+                }
+                ui::show_message(list);
+            }
             continue;
         } else if (
                 (string_starts_with(buffer, "/image ") && has_vision) ||
@@ -759,6 +1120,18 @@ int cli_context::run() {
         generated_content content;
         bool generated = generate_completion(content, timings);
 
+        // Build 40: a request can overflow even before the 95% check sees it (for
+        // example after a huge paste). Compact and retry once, but only when the
+        // history - not one oversized message - is what filled the window.
+        if (!generated && last_error_context && n_ctx > 0 && impl->messages.size() >= 4) {
+            const int last_msg_tokens = rough_tokens(json_content_text(impl->messages.back()));
+            if (last_msg_tokens < n_ctx / 2 && compact_context(n_ctx)) {
+                timings = cli_timings{};
+                content = generated_content{};
+                generated = generate_completion(content, timings);
+            }
+        }
+
         // Build 37: with --mcp, keep going while the model asks for tools. Each
         // round records the assistant turn that requested them, runs the calls
         // through POST /tools and appends the results, then asks the model again.
@@ -787,6 +1160,16 @@ int cli_context::run() {
                 timings = cli_timings{};
                 content = generated_content{};
                 generated = generate_completion(content, timings);
+
+                // Build 41: tool results (skill bodies in particular) can overflow
+                // the window mid-loop; compact and retry once before giving up.
+                if (!generated && last_error_context && n_ctx > 0) {
+                    if (compact_context(n_ctx)) {
+                        timings = cli_timings{};
+                        content = generated_content{};
+                        generated = generate_completion(content, timings);
+                    }
+                }
             }
             if (rounds >= MAX_TOOL_ROUNDS) {
                 ui::show_info(string_format("\n[tool loop stopped after %d rounds]\n", MAX_TOOL_ROUNDS));
@@ -833,6 +1216,12 @@ int cli_context::run() {
                 timings.prompt_per_second,
                 timings.predicted_per_second
             ));
+        }
+
+        // Build 40: the window is nearly full, compact before the next turn
+        last_context_tokens = timings.context_tokens();
+        if (n_ctx > 0 && last_context_tokens > 0 && last_context_tokens * 100 >= n_ctx * 95) {
+            compact_context(last_context_tokens);
         }
 
         if (params.single_turn) {

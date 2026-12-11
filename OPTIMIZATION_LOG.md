@@ -9,7 +9,78 @@
 
 ---
 
-## Build 39（本次）：Qwen3.5 工具调用解析加固 + 图标资源构建修复
+## Build 41（本次）：技能支持（Skills，codex / claude / agents 兼容）
+
+### 1. 目标
+
+把"流程性知识"从用户提示词里搬到可复用技能包：兼容 codex / claude / agents 的技能目录，`--skill`
+启动才加载（默认关），模型先只看 `name + description` 目录，真正调用时再拿完整 `SKILL.md`（渐进式
+披露，等于把技能的 token 成本从"安装即付费"变成"用到才付费"）。CLI 与 WebUI 共用同一套服务端实现。
+
+### 2. 实现要点
+
+| 位置 | 实现 |
+| --- | --- |
+| 扫描 | `common/skills.cpp`：项目级 14 个目录（`.agents`、`.codex`、`.claude`、`.dsh`、`.cursor`、`.github`、`.gemini`、`.opencode`、`.cline`、`.kiro`、`.junie`、`.devin`、`.windsurf`、`.copilot` 的 `skills/`）+ 用户级 13 个目录，`~\.Lumina\skills` 排用户级第一；同名技能项目级优先 |
+| 解析 | `<name>/SKILL.md` 或扁平 `<name>.md`；front matter 支持 `name` / `description`、引号、`>` / `|` 块标量；缺 name 用目录名，缺 description 取正文首行 |
+| 暴露 | 服务端 `--skill` 注册 `skill` 工具：description = 说明 + 目录，`parameters.name` 带 enum；`invoke()` 返回 `plain_text_response`（完整正文 + 路径/资源目录头）|
+| 端点 | `GET /skills` 目录；`GET /tools` / `POST /tools` 与其他工具一致；未开启时 403 |
+| CLI | `--skill` 打开工具循环；banner `skills : N loaded`；`/skills` 列目录；重复技能调用短路（省 token）；工具循环内上下文溢出走 Build 40 的压缩兜底 |
+| WebUI | `toolsStore` 拉 `/skills`；设置 → 聊天 → 工具 里「技能」折叠列表（中英）；`skill` 工具卡片「Load skill」；agentic 循环按对话去重 |
+
+### 3. 验证
+
+| 用例 | 结果 |
+| --- | --- |
+| 本机 5 个技能（`~\.agents\skills`） | 扫描 5 个、描述/路径正确 |
+| `server --skill` | `/skills` 200（5 条）；`/tools` = `["skill"]`，enum 正确；`POST /tools` 返回完整 `SKILL.md` |
+| `cli --skill` | `[tools enabled: 1]`、`[skills enabled: 5]`、banner `skills : 5 loaded`；`/skills` 正常 |
+| 真实模型调用 | `SmallThinker-4BA0.6B` 发出 `skill({"name":"media-use"})`，拿到正文；重复调用只回"已加载"（不再复制正文）|
+| WebUI | `svelte-check` 0 error；bundle 含「Skills」「个技能」；`build.json` = 41 |
+| 构建 | clang 树 0 error；56 文件；`cli`/`server`/`train`/`winmcp` = `build 41` |
+
+### 4. 取舍
+
+- 正文完整发送（不截断）；超长技能在小窗口下会触发压缩或需要更大 `-c`。
+- 去重在客户端（CLI / WebUI 各一份对话状态），服务端保持无状态。
+- `--server-base` 连接远端时，技能目录属于远端机器的 cwd / 用户目录。
+
+---
+
+## Build 40（历史）：长对话自动上下文压缩（CLI + WebUI）
+
+### 1. 目标
+
+长对话不再需要 `/clear` 或重开：上下文用到窗口的 **95%** 时自动把较早的对话浓缩成摘要，最近 1/4 窗口
+（256–20000 token，按 `n_ctx` 缩放）保留原文；**不删除任何历史**，只是改变发给模型的内容。参考 Pi 的
+compaction（`reserveTokens` + `keepRecentTokens` + 结构化摘要 + 迭代合并）。详见 `HANDOFF.md` § Build 40。
+
+### 2. 实现要点
+
+| 位置 | 实现 |
+| --- | --- |
+| CLI 触发 | `tools/cli/cli-context.cpp`：`timings.prompt_n + cache_n + predicted_n >= 0.95 * n_ctx`（`n_ctx` 来自 `/props.default_generation_settings.n_ctx`）|
+| CLI 压缩 | 从末尾按 token 估算保留最近 `max(256, min(20000, n_ctx/4))`，切点回调到最近的 `user` 消息；更早的消息按 `n_ctx/2 - 256` 分块摘要（`max_tokens = clamp(n_ctx/8, 128, 1024)`），再两两合并；重建为“系统提示 + 摘要（user）+ 最近轮次” |
+| CLI 计数 | `estimate_tokens()` 优先 `POST /tokenize`（真实 tokenizer），失败回退 `len/4`；`compressed N tokens = before - after` |
+| CLI 手动 | 新增 `/compact`（force：短历史也压缩，保留最后 2 条），命令补全同步 |
+| WebUI 触发 | `stores/chat/index.svelte.ts` 每轮 `onComplete` 后调用 `maybeCompact()`，`n_ctx` 依次取模型 props / 当前模型 / `serverStore.contextSize` |
+| WebUI 压缩 | 新增 `services/context-compaction.service.ts`：同样的分块 map-reduce；记录（摘要 + 切点 id + 次数 + savedTokens）存 `localStorage`，`chat.service.ts` 发请求前用 `apply()` 注入摘要、丢掉已压缩区间 |
+| WebUI 提示 | svelte-sonner：`Compressing context...`（loading）→ `Done, compressed N tokens` + `This conversation has been compacted M times`（success，含中文词典）|
+| 界面/存档 | 不动：完整消息仍在 IndexedDB 与聊天视图里，只有请求体变短 |
+
+### 3. 验证
+
+| 用例 | 结果 |
+| --- | --- |
+| `SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf -c 2048`，两轮后 `/compact` | `Done, compressed ... tokens / This conversation has been compacted 1 time.` |
+| 同模型 `-c 768 -n 300`，三轮长回答 | 第三轮后自动触发，`Done, compressed 554 tokens`，计数为 1；后续轮次继续正常回答 |
+| 构建 | `build-clang` 0 error；`assemble_bin` 56 文件；`cli`/`server`/`train`/`winmcp` = `build 40` |
+| WebUI | `svelte-check` 0 error；`/` 返回新 bundle（含 `Compressing context` / `contextCompaction`），`build.json` = 40 |
+| 资源占用 | 压缩为一次非流式请求，摘要输出上限 `n_ctx/8`（≤1024 token），与训练并行时未触发 OOM |
+
+---
+
+## Build 39（历史）：Qwen3.5 工具调用解析加固 + 图标资源构建修复
 
 ### 1. 背景
 

@@ -27,6 +27,8 @@ Llama UI supports two server operation modes:
 ### Chat Interface
 
 - **Streaming responses** with real-time updates
+- **Automatic context compaction (Build 40)** - at 95% of the context window the older history is summarized by the model, the last quarter of the window is kept verbatim; the full chat history stays intact, only the request shrinks. Shows "Compressing context..." and then "Done, compressed N tokens / This conversation has been compacted M times" (localized)
+- **Agent skills (Build 41)** - with the server started `--skill`, the `skill` tool appears next to the other tools: the model sees only the skill catalog and pulls the full `SKILL.md` on demand; Settings -> Chat -> Tools shows the loaded skills (localized)
 - **Reasoning content** - Support for models with thinking/reasoning blocks
 - **Dark/light theme** with system preference detection
 - **Responsive design** for desktop and mobile

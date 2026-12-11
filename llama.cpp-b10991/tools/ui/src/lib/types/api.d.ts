@@ -9,6 +9,13 @@ import type {
 
 export type AudioInputFormat = FileTypeAudio.WAV | FileTypeAudio.MP3;
 
+/** Agent skill catalog entry returned by GET /skills (Build 41). */
+export interface ApiSkillInfo {
+	name: string;
+	description: string;
+	path?: string;
+}
+
 export interface ApiChatCompletionToolFunction {
 	name: string;
 	description?: string;

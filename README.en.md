@@ -4,7 +4,7 @@
 
 > A Windows x86-64 inference / compression / training engine built on llama.cpp b-10991: dedicated CPU kernels for **Bonsai Q1_0**, support for the **PrismML ternary (Q2_0) `prism.hadamard.*` weight rotation**, plus **Vulkan acceleration, automatic device policy, lossless compression, and QLoRA training** for a wider range of models.
 
-![Build](https://img.shields.io/badge/build-39-blue)
+![Build](https://img.shields.io/badge/build-41-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -36,6 +36,8 @@ Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "Hello, introduce yourself." -n 12
 - [Optimization scope](#optimization-scope)
 - [Quick start](#quick-start)
 - [Common workflows](#common-workflows)
+- [Agent skills (Build 41)](#agent-skills-build-41)
+- [Automatic context compaction (Build 40)](#automatic-context-compaction-build-40)
 - [Desktop MCP tools (Build 37+)](#desktop-mcp-tools-build-37)
 - [Qwen3.5 tool-call parsing (Build 39)](#qwen35-tool-call-parsing-build-39)
 - [Benchmarks](#benchmarks)
@@ -86,6 +88,8 @@ The upstream generic Q1_0 kernel converts to float every 32 weights and does not
 - **Lossless model compression**: the `.gguf.lumina` container separates the `d/dmin/scales` fields of Q4_K / Q6_K from the weight streams and then applies DEFLATE (F32 tensors are compressed separately). For `SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf`, 2.63 GB → 2.48 GB (**94.28%**), with a byte-identical SHA-256 after decompression.
 - **Built-in training engine**: `Lumina-Engine-train` performs **QLoRA** directly on Q4_K / Q8_0 / Q1_0 / Q2_0 quantized models, with JSONL datasets, checkpoints, resume, MoE expert adapters, and long-context training on an 8 GB machine (attention recomputation during backward + dataset mmap; ~3.5 GiB at `-c 8192`, ~4.0 GiB at `-c 32768`, which is tight for 8 GB - see `HANDOFF.md` Build 30).
 - **One-command delivery**: `build-bin.bat` builds the MSVC + Clang trees and assembles the runtime directory; no manual DLL copying.
+- **Agent skills (Build 41)**: compatible with the codex / claude / agents skill directories (including the Lumina-specific `~/.Lumina/skills`); load them with `--skill`. The model only sees the `name + description` catalog first and receives the full `SKILL.md` when it calls the `skill` tool. CLI and WebUI both supported.
+- **Automatic context compaction (Build 40)**: when 95% of the context window is in use, the older conversation is condensed into a structured summary while the last quarter of the window is kept verbatim; CLI and WebUI both support it, the full history is never deleted, and the CLI can force it with `/compact`.
 
 ---
 
@@ -369,6 +373,61 @@ A `<tool_call>` inside `<think>` (thinking mode) ends the reasoning there and st
 Verification: `bench/test_tool_parse.py` (server with `--jinja`; thinking on/off, single call, parallel,
 `parallel_tool_calls=false`, no-call, no tools, and the built-in MCP `win_list_windows` end to end).
 
+## Agent skills (Build 41)
+
+Compatible with the codex / claude / agents skill directories. Skills are only loaded when the server is started with `--skill` (off by default); both the CLI and the server (WebUI) support them.
+
+| Item | Behaviour |
+|---|---|
+| Scanned directories | Project level: `<cwd>/.agents/skills`, `.codex/skills`, `.claude/skills`, `.dsh/skills`, `.cursor/skills`, `.github/skills`, `.gemini/skills`, `.opencode/skills`, `.cline/skills`, `.kiro/skills`, `.junie/skills`, `.devin/skills`, `.windsurf/skills`, `.copilot/skills`; user level: `~/.Lumina/skills` (Lumina-specific, highest user priority) plus `~/.agents/skills`, `~/.codex/skills`, `~/.claude/skills`, `~/.cursor/skills` and friends |
+| Layout | `<name>/SKILL.md` with an optional YAML front matter (`name`, `description`), or a flat `<name>.md`; a project-level skill overrides a user-level one with the same name |
+| Progressive disclosure | The model only sees each skill's `name` + `description` (inside the `skill` tool definition) until it calls `skill(name=...)`; the complete `SKILL.md` is then returned as the tool result |
+| De-duplication | Loading the same skill twice in one conversation returns the body once; later calls tell the model to follow the already loaded instructions |
+| Inspect / debug | CLI: `/skills` lists the loaded skills; WebUI: Settings -> Chat -> Tools shows a localized "Skills" list |
+| Endpoints | `GET /skills` returns the catalog (403 when `--skill` is off); `GET /tools` lists the `skill` tool; `POST /tools` executes it |
+
+```bat
+REM CLI (spawns its own server with the same params)
+Lumina-Engine-cli.exe -m model.gguf --skill
+
+REM server only: the WebUI uses skills through the regular tool pipeline
+Lumina-Engine-server.exe -m model.gguf --skill
+```
+
+The WebUI uses the standard tool loop (enabled by default), so skills sit next to the MCP and
+desktop tools; with `--skill` disabled neither the `skill` tool nor `/skills` exists.
+
+---
+
+## Automatic context compaction (Build 40)
+
+Long conversations no longer hit the context ceiling. After every generation, the CLI and the WebUI read the server `timings`:
+
+| Item | Behaviour |
+|---|---|
+| Trigger | `prompt_n + cache_n + predicted_n >= 95% × n_ctx`, where `n_ctx` comes from `/props` (the window of one slot) |
+| Status | `Compressing context...` while it runs; on completion, the number of tokens saved and how many times this conversation has been compacted |
+| Method | The older messages are summarized by the model itself into a structured summary (goal, constraints, decisions and reasons, file paths, commands, identifiers, tool results, errors, current state, open questions); the last quarter of the window (256-20000 tokens) is kept verbatim |
+| Long histories | Summarization runs as a map-reduce over window-sized chunks; chunk size and `max_tokens` scale with `n_ctx` so the summarization request itself cannot overflow |
+| Original history | Never deleted: the CLI keeps chatting normally and the WebUI keeps every message; only what is sent to the model gets shorter (the same design as Pi compaction) |
+| Manual | `/compact` in the CLI; the WebUI is fully automatic |
+| Overflow fallback | If a request still fails with `exceed_context_size_error` (e.g. right after a huge paste), the CLI compacts and retries it once |
+
+CLI output:
+
+```
+[compressing context...]
+
+Done, compressed 554 tokens
+This conversation has been compacted 1 time.
+```
+
+The WebUI shows the same two messages as a toast (Chinese UI: 「正在压缩上下文…」 and 「完成，压缩了 N Token / 本对话已压缩 M 次。」).
+
+> Difference from `/clear`: `/clear` wipes the history; compaction only replaces what the model sees, the UI and the stored messages are untouched.
+
+---
+
 ## Desktop MCP tools (Build 37)
 
 The engine ships a set of desktop automation tools implemented **natively in C++** and exposed over
@@ -630,6 +689,8 @@ No. The Q1_0-specific kernels only affect 1-bit models; the 14 CPU variants, Vul
 
 | Build | Highlights |
 |------:|------------|
+| **41** | Agent skills: compatible with the codex / claude / agents skill directories and the Lumina-specific `~/.Lumina/skills`, loaded only with `--skill` (off by default); the model sees only the `name + description` catalog and gets the full `SKILL.md` when it calls the `skill` tool (progressive disclosure), with per-conversation de-duplication; new `/skills` CLI command, a localized Skills list in the WebUI tool settings, and a `GET /skills` endpoint |
+| **40** | Automatic context compaction: at 95% of the context window the older conversation is condensed into a structured summary while the last quarter of the window is kept verbatim, in both the CLI and the WebUI; the number of tokens saved and the per-conversation compaction count are shown; `/compact` forces it manually; summarization is a window-sized map-reduce and the original history is never deleted |
 | **39** | Qwen3.5 tool-call parsing hardened: whitespace around `</parameter>` / `<function=…>` / `<tool_call>` is optional (compact XML parses, and no newline leaks into the value); a burst of `<tool_call>` blocks is parsed even with `parallel_tool_calls=false`; a call inside `<think>` cuts the reasoning correctly. Build side: the icon `.res` is compiled once and shared by every exe (no more `cmake -E cmake_llvm_rc`) |
 | 37 | Native C++ desktop MCP tools: 18 Win32/GDI+ tools (screenshot, windows, mouse, keyboard, clipboard, shell, files, processes), no Python and no child process - `Lumina-Engine-winmcp.exe` (stdio), `--win-tools` (registered in-process), `--win-mcp` (MCP endpoint, default off) and `Lumina-Engine-cli --mcp` (CLI tool loop, default off) share one implementation; `/tools` and MCP use the same tool names so nothing is sent twice; dangerous operations are refused by default |
 | **36** | WebUI i18n: automatic zh/en based on the system language (128 settings strings, sidebar, tabs); `?v=` on the favicon links to bust the cache; sidebar logo enlarged to 1.75rem |

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "server-common.h"
+#include "skills.h"
 #include "server-http.h"
 #include "server-queue.h"
 #include "server-mcp.h"
@@ -46,7 +47,8 @@ struct server_tools {
     void setup(const std::vector<std::string> & enabled_tools,
                server_mcp & mcp_mgr,
                const std::string & tools_runtime,
-               bool win_tools = false);
+               bool win_tools = false,
+               const std::vector<common_skill> & skills = {});
 
     server_http_context::handler_t handle_get;
     server_http_context::handler_t handle_post;

@@ -1,5 +1,56 @@
 # llama.cpp/tools/cli
 
+Lumina-Engine chat CLI. In addition to the upstream arguments below it supports the
+interactive commands `/exit`, `/regen`, `/clear`, `/compact`, `/read <file>`, `/glob <pattern>`
+and the media commands (`/image`, `/audio`, `/video` when the model supports them).
+
+## Context compaction (Build 40)
+
+Long conversations never run into the context ceiling silently:
+
+- After every generation the CLI reads the server `timings`. When
+  `prompt_n + cache_n + predicted_n` reaches **95%** of `n_ctx` (from `/props`), the older half of
+  the history is condensed into a structured summary by the model itself; the most recent quarter
+  of the window (256-20000 tokens, scaled by `n_ctx`) is kept verbatim.
+- The history is summarized in window-sized chunks and merged pairwise, so the summarization
+  request itself always fits.
+- Nothing is deleted: only the messages sent to the model are replaced by
+  `system prompt + summary + recent turns`.
+- `/compact` forces a compaction (also for short histories) at any time.
+
+Output:
+
+```
+[compressing context...]
+
+Done, compressed 554 tokens
+This conversation has been compacted 1 time.
+```
+
+The WebUI implements the same mechanism automatically (with a localized toast).
+
+## Skills (Build 41)
+
+`--skill` loads agent skills and turns the chat loop into a small agent loop that can pull them in:
+
+```
+Lumina-Engine-cli.exe -m model.gguf --skill
+```
+
+- Scans the codex / claude / agents skill directories: `<cwd>/.agents/skills`,
+  `<cwd>/.codex/skills`, `<cwd>/.claude/skills`, `.dsh`, `.cursor`, `.github`, `.gemini`,
+  `.opencode`, `.cline`, `.kiro`, `.junie`, `.devin`, `.windsurf`, `.copilot`, plus the user-level
+  ones (`~/.Lumina/skills` first, then `~/.agents/skills`, `~/.codex/skills`, ...).
+- A skill is `<name>/SKILL.md` (YAML front matter with `name` and `description`) or a flat
+  `<name>.md`; a project-level skill overrides a user-level one with the same name.
+- The model only sees the `name + description` catalog inside the `skill` tool definition. The full
+  `SKILL.md` is returned as the tool result when the model calls `skill(name=...)`, and is cached for
+  the conversation so a repeated call does not duplicate the document.
+- `/skills` lists the loaded skills; the banner shows `skills : N loaded`.
+
+The server exposes `GET /skills` (catalog JSON) and the same `skill` tool through `/tools`, which is
+also how the WebUI uses them.
+
 ## Usage
 
 <!-- HELP_START -->

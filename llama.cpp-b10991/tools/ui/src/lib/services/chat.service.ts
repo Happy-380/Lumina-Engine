@@ -34,6 +34,7 @@ import {
 } from '$lib/enums';
 import { modelsStore } from '$lib/stores/models/index.svelte';
 import { settingsStore } from '$lib/stores/settings/index.svelte';
+import { ContextCompactionService } from '$lib/services/context-compaction.service';
 import type { DatabaseMessageExtraMcpPrompt, DatabaseMessageExtraMcpResource } from '$lib/types';
 import type {
 	ApiChatCompletionToolCall,
@@ -1071,8 +1072,17 @@ export class ChatService {
 			xtc_probability,
 			xtc_threshold
 		} = options;
+		// Build 40: fold the already summarized part of the history into one message
+		// (the visible chat keeps the full history, only the request shrinks)
+		const preparedMessages = conversationId
+			? (ContextCompactionService.apply(
+					conversationId,
+					messages as { role: string; content: unknown; id?: string }[]
+				) as typeof messages)
+			: messages;
+
 		const normalizedMessages: ApiChatMessageData[] =
-			await ChatService.normalizeMessagesForApi(messages);
+			await ChatService.normalizeMessagesForApi(preparedMessages);
 
 		// Filter out image attachments if the model doesn't support vision
 		if (options.model && !modelsStore.props.modelSupportsVision(options.model)) {

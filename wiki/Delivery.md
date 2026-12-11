@@ -24,7 +24,7 @@ D:\Lumina-Engine\Lumina-Engine-Bin          （等价写法： 仓库根目录\L
 - 这是**唯一**的交付目录。`llama.cpp-b10991\build-release` / `build-clang` 只是**构建中间产物**，不是交付物。
 
 ```bat
-cd D:\Lumina-Engine\Lumina-Engine-Bin
+cd C:\Lumina-Engine\Lumina-Engine-Bin
 Lumina-Engine-bench.exe -m ..\Bonsai-8B.gguf -p 512 -n 128 -t 6
 Lumina-Engine-cli.exe   -m ..\Bonsai-8B.gguf -p "The capital of France is" -n 8 -t 6
 ```
@@ -142,7 +142,7 @@ D:\Lumina-Engine\
 ├─ configure-clang.bat               # 配置 Clang 构建树 build-clang（14 变体）
 ├─ build-clang.bat                   # 增量编译 build-clang
 ├─ configure.bat / build.bat         # 旧单变体本机开发构建（build\，不参与交付）
-├─ Lumina-Engine-Bin\                # ★ 唯一交付目录（55 文件）
+├─ Lumina-Engine-Bin\                # ★ 唯一交付目录（56 文件）
 ├─ llama.cpp-b10991\
 │   ├─ build-release\bin\            # 中间产物（MSVC，9 变体）
 │   └─ build-clang\bin\              # 中间产物（Clang，14 变体）
@@ -169,15 +169,17 @@ D:\Lumina-Engine\
 ## 7. 生成后验证
 
 ```bat
-cd D:\Lumina-Engine\Lumina-Engine-Bin
+cd C:\Lumina-Engine\Lumina-Engine-Bin
 
-REM 1) 版本横幅：应显示 Build 33 (Based on llama.cpp b-10991)
+REM 1) 版本横幅：应显示 Build 41 (Based on llama.cpp b-10991)
 Lumina-Engine-cli.exe --version
 Lumina-Engine-server.exe --help
 Lumina-Engine-train.exe --version
 Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "The capital of France is" -n 8 -t 6 --temp 0
+REM 1b) 技能（可选）：启动画面应出现 skills : N loaded，/skills 列目录
+Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf --skill
 
-REM 2) 确认交付文件数（应为 55）
+REM 2) 确认交付文件数（应为 56）
 dir /b | find /c /v ""
 
 REM 3) 确认 Q1LUT 已启用（AVX2 机器）
@@ -189,10 +191,10 @@ set GGML_Q1_LUT_DEBUG=
 
 预期：
 
-- 横幅显示 `Build 33 (Based on llama.cpp b-10991)`；`cli` / `server` / `train` 等所有控制台
+- 横幅显示 `Build 41 (Based on llama.cpp b-10991)`；`cli` / `server` / `train` 等所有控制台
   启动时均打印同一套 ASCII logo + Build 号 + 项目链接；
 - `-p "The capital of France is"` 输出 `Paris.`；
-- 交付目录 55 个文件（14 个 CPU 变体 + `ggml-vulkan.dll` + 工具 + 运行库）；
+- 交付目录 56 个文件（14 个 CPU 变体 + `ggml-vulkan.dll` + 工具 + 运行库）；
 - AVX2 机器上默认启用 Q1LUT（`q1lut alloc` 日志 / 关闭用 `GGML_Q1_LUT=0`）。
 
 ---

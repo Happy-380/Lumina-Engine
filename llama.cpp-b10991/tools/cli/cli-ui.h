@@ -10,14 +10,16 @@
 #include <string_view>
 
 // TODO?: Make this reusable, enums, docs
-static const std::array<std::string_view, 8> cmds = {
+static const std::array<std::string_view, 10> cmds = {
     "/audio ",
     "/clear",
+    "/compact",
     "/exit",
     "/glob ",
     "/image ",
     "/read ",
     "/regen",
+    "/skills",
     "/video ",
 };
 

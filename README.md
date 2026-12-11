@@ -4,7 +4,7 @@
 
 > 基于 llama.cpp b-10991 的 Windows x86-64 推理 / 压缩 / 训练引擎：为 **Bonsai Q1_0** 提供专用 CPU 内核，支持 **PrismML 三元（Q2_0）Bonsai 的 `prism.hadamard.*` 权重旋转**，同时提供面向更多模型的 **Vulkan 加速、自动设备策略、无损压缩与 QLoRA 训练**。
 
-![Build](https://img.shields.io/badge/build-39-blue)
+![Build](https://img.shields.io/badge/build-41-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -36,6 +36,8 @@ Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "你好，请介绍一下自己。
 - [优化范围](#优化范围)
 - [快速开始](#快速开始)
 - [常用场景](#常用场景)
+- [技能（Skills，Build 41）](#技能skillsbuild-41)
+- [自动上下文压缩（Build 40）](#自动上下文压缩build-40)
 - [桌面 MCP 工具（Build 37+）](#桌面-mcp-工具build-37)
 - [Qwen3.5 工具调用解析（Build 39）](#qwen35-工具调用解析build-39)
 - [性能实测](#性能实测)
@@ -86,6 +88,8 @@ Bonsai-8B 的全部权重都是 1-bit（`Q1_0`，128 个权重共享一个 fp16 
 - **模型无损压缩**：`.gguf.lumina` 容器把 Q4_K / Q6_K 的 `d/dmin/scales` 与权重流分开排列后再 DEFLATE（F32 张量单独压缩）。以 `SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf` 为例，2.63 GB → 2.48 GB（**94.28%**），解压后 SHA-256 与原始文件逐字节一致。
 - **内置训练引擎**：`Lumina-Engine-train` 直接对 Q4_K / Q8_0 / Q1_0 量化模型做 **QLoRA**，支持 JSONL 数据集、检查点、断点续训、MoE 专家适配器，以及 8 GB 机器上的长上下文训练（注意力反向现场重算 + 数据集 mmap，`-c 8192` 约 3.5 GiB；`-c 32768` 实测约 4.0 GiB，属于 8 GB 的贴边场景，详见 `HANDOFF.md` Build 30）。
 - **一条命令交付**：`build-bin.bat` 依次编译 MSVC + Clang 双树并组装运行目录，不需要手工拷贝 DLL。
+- **技能支持（Build 41）**：兼容 codex / claude / agents 的技能目录（含 Lumina 专有 `~\.Lumina\skills`），`--skill` 启动即加载；模型先只看 `name + description` 目录，调用 `skill` 工具后才拿到完整 `SKILL.md`；CLI 与 WebUI 都支持。
+- **长对话自动压缩（Build 40）**：上下文用到 95% 窗口时，自动把较早的对话浓缩成结构化摘要、保留最近 1/4 窗口原文；CLI 与 WebUI 都支持，原始历史不删除，CLI 还可 `/compact` 手动触发。
 
 ---
 
@@ -365,6 +369,61 @@ v
 验证脚本：`bench/test_tool_parse.py`（服务端 `--jinja`，覆盖 thinking 开/关、单调用、并行、
 `parallel_tool_calls=false`、不该调用、无 `tools`、以及内置 MCP `win_list_windows` 端到端）。
 
+## 技能（Skills，Build 41）
+
+兼容 codex / claude / agents 的技能目录。启动时加 `--skill` 才加载（**默认关闭**），CLI 与 server（WebUI）都支持。
+
+| 项目 | 行为 |
+|---|---|
+| 扫描目录 | 项目级：`<cwd>/.agents/skills`、`.codex/skills`、`.claude/skills`、`.dsh/skills`、`.cursor/skills`、`.github/skills`、`.gemini/skills`、`.opencode/skills`、`.cline/skills`、`.kiro/skills`、`.junie/skills`、`.devin/skills`、`.windsurf/skills`、`.copilot/skills`；用户级：`~/.Lumina/skills`（Lumina 专有，用户级里优先级最高）以及 `~/.agents/skills`、`~/.codex/skills`、`~/.claude/skills`、`~/.cursor/skills` 等 |
+| 技能格式 | `<name>/SKILL.md`（YAML front matter 里的 `name` / `description`）或扁平 `<name>.md`；项目级同名技能覆盖用户级 |
+| 渐进式披露 | 模型先只拿到每个技能的 `name` + `description`（放在 `skill` 工具的定义里）；真正调用 `skill(name=…)` 后才把完整 `SKILL.md` 作为工具结果返回 |
+| 去重 | 同一对话里重复调用同一个技能只返回一次正文，之后提醒模型按已加载的指令直接执行 |
+| 查看 / 调试 | CLI：`/skills` 列出已加载技能；WebUI：设置 → 聊天 → 工具 里的「技能」列表（中英双语）|
+| 端点 | `GET /skills` 返回目录（`--skill` 关闭时 403）；`GET /tools` 里出现 `skill` 工具；`POST /tools` 执行 |
+
+```bat
+REM CLI（自带 server，同一进程参数）
+Lumina-Engine-cli.exe -m model.gguf --skill
+
+REM 只起 server：WebUI 里按普通工具调用链使用
+Lumina-Engine-server.exe -m model.gguf --skill
+```
+
+WebUI 走标准工具链（默认启用），技能与 MCP / 桌面工具并列出现在工具列表里；`--skill` 关闭时
+`skill` 工具与 `/skills` 都不存在。
+
+---
+
+## 自动上下文压缩（Build 40）
+
+长对话不再撞上上下文上限。CLI 与 WebUI 在每轮生成结束后读取服务端的 `timings`：
+
+| 项目 | 行为 |
+|---|---|
+| 触发条件 | `prompt_n + cache_n + predicted_n >= 95% × n_ctx`（`n_ctx` 取自 `/props`，即每个 slot 的窗口大小）|
+| 过程提示 | 开始时显示 `Compressing context...` / 「正在压缩上下文…」；完成后显示压缩掉的 token 数与本对话累计压缩次数 |
+| 压缩方式 | 把较早的消息交给模型自己做结构化摘要（目标、约束、决策与理由、文件路径、命令、代码标识符、工具结果、错误、当前状态、未决问题），最近 1/4 窗口（256–20000 token）的原文原样保留 |
+| 超长历史 | 摘要按窗口分块做 map-reduce，单块大小与 `max_tokens` 都随 `n_ctx` 收敛，避免摘要请求本身溢出 |
+| 原始历史 | 不删除：CLI 里后续对话照常进行，WebUI 的完整消息记录也都在，只有“发给模型的上下文”变短（与 Pi 的 compaction 同款设计）|
+| 手动触发 | CLI 输入 `/compact`；WebUI 全自动，无需操作 |
+| 溢出兜底 | 若某次请求仍然返回 `exceed_context_size_error`（例如刚粘贴了超长文件），CLI 会压缩后自动重试一次 |
+
+CLI 输出示例：
+
+```
+[compressing context...]
+
+Done, compressed 554 tokens
+This conversation has been compacted 1 time.
+```
+
+WebUI 用右下角通知显示同样两条信息（中文界面为「正在压缩上下文…」与「完成，压缩了 N Token / 本对话已压缩 M 次。」）。
+
+> 与 `/clear` 的区别：`/clear` 清空历史；压缩只替换“模型看到的历史”，界面和文件里的原文不动。
+
+---
+
 ## 桌面 MCP 工具（Build 37）
 
 引擎自带一套**原生 C++ 实现**的桌面工具，通过 **MCP** 协议暴露；不需要 Python，也不需要另起一个
@@ -623,6 +682,8 @@ Lumina-Engine/
 
 | Build | 主要内容 |
 |------:|----------|
+| **41** | 技能支持（Skills）：兼容 codex / claude / agents 技能目录与 Lumina 专有 `~/.Lumina/skills`，`--skill` 启动才加载（默认关）；模型先只拿 `name + description` 目录，调用 `skill` 工具后返回完整 `SKILL.md`（渐进式披露），同一对话内去重；CLI 新增 `/skills`，WebUI 工具设置页新增「技能」列表；新增 `GET /skills` 端点 |
+| **40** | 上下文自动压缩：上下文用到 95% 窗口时把较早对话浓缩成结构化摘要、保留最近 1/4 窗口原文，CLI 与 WebUI 都支持；完成后报告压缩 token 数与本对话压缩次数；CLI 也可 `/compact` 手动触发；摘要按窗口分块 map-reduce，原始历史不删除 |
 | **39** | Qwen3.5 工具调用解析加固：`</parameter>` / `<function=…>` / `<tool_call>` 周围的换行改成可选（紧凑 XML 也能解析，且换行不会混进参数值）；`parallel_tool_calls=false` 时连发的多个 `<tool_call>` 也全部解析；`<think>` 里的调用正确截断推理。构建侧：应用图标 `.res` 改为一次编译、所有 exe 共用（不再依赖 `cmake -E cmake_llvm_rc`） |
 | 37 | 原生 C++ 桌面 MCP 工具：18 个 Win32/GDI+ 工具（截图、窗口、鼠标键盘、剪贴板、shell、文件、进程），无 Python、无子进程 —— `Lumina-Engine-winmcp.exe`（stdio）、`--win-tools`（服务器进程内注册）、`--win-mcp`（MCP 端点，默认关）、`Lumina-Engine-cli --mcp`（CLI 工具循环，默认关）共用同一实现；`/tools` 与 MCP 用同一组 `win_*` 名字（不会重复下发）；危险操作默认拒绝 |
 | **36** | WebUI 多语言：按系统语言自动中/英（设置面板 128 条文案、侧边栏、标签页全部接入）；favicon 加 `?v=` 破缓存；侧边栏 logo 放大到 1.75rem |

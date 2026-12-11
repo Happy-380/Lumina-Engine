@@ -105,6 +105,8 @@ add_library(${TARGET}
     reasoning-budget.h
     sampling.cpp
     sampling.h
+    skills.cpp
+    skills.h
     speculative.cpp
     speculative.h
     subproc.cpp

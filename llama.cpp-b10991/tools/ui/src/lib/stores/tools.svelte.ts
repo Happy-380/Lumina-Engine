@@ -31,7 +31,7 @@ import { ToolsService } from '$lib/services/tools.service';
 import { mcpStore } from '$lib/stores/mcp/index.svelte';
 import { modelsStore } from '$lib/stores/models/index.svelte';
 import { settingsStore } from '$lib/stores/settings/index.svelte';
-import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '$lib/types';
+import type { ApiSkillInfo, OpenAIToolDefinition, ToolEntry, ToolGroup } from '$lib/types';
 import { ApiError, buildSandboxToolDefinition } from '$lib/utils';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
@@ -47,6 +47,8 @@ class ToolsStore {
 	private _serverHome = $state<string | null | undefined>(undefined);
 	private _serverTools = $state<OpenAIToolDefinition[]>([]);
 	private _toolsEndpointUnreachable = $state(false);
+	// Build 41: agent skills loaded by the server (--skill), catalog only
+	private _skills = $state<ApiSkillInfo[]>([]);
 	// server tools that resolve their paths against the working directory,
 	// as declared by the server in its `/tools` listing
 	private cwdAwareTools = $state(new SvelteSet<string>());
@@ -260,6 +262,28 @@ class ToolsStore {
 		}
 	}
 
+	/** Agent skills exposed by the server (GET /skills, Build 41). */
+	get skills(): ApiSkillInfo[] {
+		return this._skills;
+	}
+
+	/**
+	 * Load the agent skill catalog. 403 simply means --skill is off.
+	 */
+	async fetchSkills(): Promise<void> {
+		try {
+			this._skills = await ToolsService.listSkills();
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 403) {
+				this._skills = [];
+
+				return;
+			}
+
+			console.warn('[ToolsStore] Failed to fetch skills:', err);
+		}
+	}
+
 	/**
 	 * Enabled tool definitions for sending to the LLM. Callers pass an
 	 * explicit policy (the active conversation's, resolved with global
@@ -395,6 +419,7 @@ class ToolsStore {
 		}
 
 		this.fetchServerTools();
+		this.fetchSkills();
 	}
 
 	isCategoryEnabled(source: ToolSource): boolean {

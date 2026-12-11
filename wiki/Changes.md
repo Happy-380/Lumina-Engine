@@ -1,4 +1,34 @@
-## 0. Qwen3.5 工具调用解析加固（Build 39）
+## 0. 技能支持（Skills，Build 41）
+
+- **兼容目录**：项目级 `.agents/skills`、`.codex/skills`、`.claude/skills`、`.dsh/skills`、
+  `.cursor/skills`、`.github/skills`、`.gemini/skills`、`.opencode/skills`、`.cline/skills`、
+  `.kiro/skills`、`.junie/skills`、`.devin/skills`、`.windsurf/skills`、`.copilot/skills`；
+  用户级 `~\.Lumina\skills`（Lumina 专有，优先级最高）以及各家共享目录。
+- **默认关闭**：`--skill` 启动才加载（CLI 与 server 都支持）。
+- **渐进式披露**：技能作为 `skill` 工具暴露，模型先只看到 `name + description` 目录，
+  调用后才返回完整 `SKILL.md`（含路径与 `scripts/`、`references/` 所在目录）。
+- **格式**：`<name>/SKILL.md`（YAML front matter 的 `name` / `description`）或扁平 `<name>.md`；
+  同名技能项目级覆盖用户级。
+- **去重**：同一对话重复加载同一技能只返回一次正文。
+- **查看**：CLI `/skills`；WebUI 设置 → 聊天 → 工具 →「技能」列表；新增 `GET /skills`。
+- 版本号：`build 40` → `build 41`。
+
+## 1. 长对话自动上下文压缩（Build 40）
+
+- **自动触发**：CLI 与 WebUI 每轮生成后读服务端 `timings`，`prompt_n + cache_n + predicted_n`
+  达到 `n_ctx` 的 **95%** 时自动压缩，不再靠 `/clear` 或重开会话。
+- **只压模型看到的上下文**：较早的消息交给模型自己做结构化摘要（目标/约束/决策/文件路径/命令/
+  工具结果/未决问题），最近 1/4 窗口（256–20000 token，按 `n_ctx` 缩放）原文保留；切点落在 `user`
+  轮次边界，不会拆开工具调用和它的结果。
+- **原始历史不删除**：CLI 后续对话照常，WebUI 的 IndexedDB 与聊天界面保持完整，只有请求体变短。
+- **超长历史**：按窗口分块摘要再两两合并（map-reduce），chunk 与 `max_tokens` 随 `n_ctx` 收敛。
+- **提示文案**：压缩中 `Compressing context...` /「正在压缩上下文…」；完成后
+  `Done, compressed N tokens` + `This conversation has been compacted M times`
+  （「完成，压缩了 N Token」/「本对话已压缩 M 次。」）。CLI 为英语，WebUI 走多语言词典。
+- **手动**：CLI 新增 `/compact`；WebUI 全自动。
+- 版本号：`build 39` → `build 40`（`--version`、启动画面、`winmcp` 横幅同步）。
+
+## 2. Qwen3.5 工具调用解析加固（Build 39）
 
 - **紧凑 XML 也能解析**：参数闭合标签前后的换行/空白从"必须"改成"可选"，
   `…<parameter=city>北京</parameter>…`、`<tool_call><function=f>…` 这类不带换行的输出不再被扔进正文。
@@ -9,7 +39,7 @@
   不再依赖 `cmake -E cmake_llvm_rc`（`TMP` 不是合法 Windows 路径时那条路会让整树编译失败）。
 - 版本号：`build 37` → `build 39`（`--version`、启动画面、`winmcp` 横幅同步）。
 
-## 1. 原生 C++ 桌面 MCP 工具（Build 37）
+## 3. 原生 C++ 桌面 MCP 工具（Build 37）
 
 - **新目录** `tools/mcp-win/`：`mcp-win.h` / `mcp-win.cpp` / `main.cpp` / `CMakeLists.txt`，
   18 个工具全部用 Win32 + GDI+ 实现（截屏、窗口枚举/前置、启动程序、鼠标点击/移动/滚轮、
@@ -34,7 +64,7 @@
 
 ---
 
-## 2. WebUI 多语言 + 图标缓存穿透 + logo 尺寸（Build 36）
+## 4. WebUI 多语言 + 图标缓存穿透 + logo 尺寸（Build 36）
 
 - **i18n**：新增 `src/lib/i18n/index.ts`，键就是英文原文，值是该原文的中文；未收录的原样返回英文（漏翻只会
   露出英文，不会白屏）。语言选择顺序：`?lang=zh|en` → `localStorage('lumina-locale')` →
@@ -47,7 +77,7 @@
 
 ---
 
-## 3. 品牌替换（logo/9.png）+ 内置 WebUI 中文界面（Build 35）
+## 5. 品牌替换（logo/9.png）+ 内置 WebUI 中文界面（Build 35）
 
 - **资产**：`logo/9.png` 圆形抠图（圆心 (768.5,768.5)、r=566、4× 超采样 + 1.2px 羽化，圆外近白像素按距离
   衰减 alpha），右下角"豆包 AI 生成"水印落在圆外 → alpha 为 0；紧贴裁切后导出 1024/512/256/128/64/32 PNG
@@ -66,7 +96,7 @@
 
 ---
 
-## 4. 训练器整段渲染：system / 工具结果对话可训（Build 34）
+## 6. 训练器整段渲染：system / 工具结果对话可训（Build 34）
 
 训练器原先逐条消息渲染（为了标出 assistant span）。Qwen3.5 的模板在"到目前为止没有任何 user 提问"时抛
 `No user query found in messages`，于是**首条是 `system` 的对话被整份丢弃**，`<tool_response>` 开头的
@@ -91,7 +121,7 @@ if (!params.mask_history) {
 
 ---
 
-## 5. PrismML `prism.hadamard.*` 权重旋转支持（Build 33）
+## 7. PrismML `prism.hadamard.*` 权重旋转支持（Build 33）
 
 PrismML 的三元模型（如 `Ternary-Bonsai-2-2B-Q2_0.gguf`，`qwen35` 架构 + `Q2_0` 三元量化）在 GGUF 里
 带了一组 `prism.hadamard.*` 元数据：**每个量化权重都是“旋转后”存的**，
@@ -145,7 +175,7 @@ CLI `Hello` → 连贯的思考段落）；mmproj 把 768px 图编成 256 个视
 
 ---
 
-## 6. 训练进度条去掉 `tok/s`（Build 32）
+## 8. 训练进度条去掉 `tok/s`（Build 32）
 
 Build 27 在训练进度条末尾加了实时吞吐 `%5.1f tok/s`，但它是**整趟累计平均值**：开头读盘 / 建缓存会把均值
 永久压低；分子还把**全掩码 prompt 微批**（`loss=0`，一次 ubatch 只出 1 行 loss）的 token 算进去；
@@ -173,7 +203,7 @@ train: [███████▉] data=0000008/0000008 loss=1.94035±0.22760 acc
 
 ---
 
-## 7. CPU Q4_K GEMV 软件预取（Build 31）
+## 9. CPU Q4_K GEMV 软件预取（Build 31）
 
 纯 CPU 单 token 生成的时间几乎全在 `ggml_gemv_q4_K_8x8_q8_K`（repack 后的 Q4_K 解码内核）上。
 本机实测该内核单线程只有 6.0–7.5 GB/s，而同一线程纯流式读上限是 11.6–13.1 GB/s —— 说明瓶颈是
@@ -202,7 +232,7 @@ cache line）整块 `_mm_prefetch` 进 L1。**不要加 `if (b + 2 < nb)` 边界
 正确性：改后内核输出与改前 **逐位相同**（`memcmp`）；真实引擎贪心解码（`--temp 0`）生成文本与
 Build 30 完全一致；7 个实验变体对独立标量参考 `max_abs_err = 4.8e-07`（容差 2.9e-06）。
 
-## 8. CLI 多轮对话修复（Build 30）
+## 10. CLI 多轮对话修复（Build 30）
 
 MoE 模型对话时第二轮及之后只回 `None`：CLI 每轮无条件把 assistant 消息（content 可能为空串）追加进
 历史，一旦某轮没有可见输出，这条空 assistant 轮就永久留在历史里，后续请求变成
@@ -218,7 +248,7 @@ MoE 模型对话时第二轮及之后只回 `None`：CLI 每轮无条件把 assi
 实测：`printf '你好\n1+1=?\n' | cli` 在 Build 29 下会持续输出 `> `（300 s / 1,483,183 行），
 Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 
-## 9. `--mask-history` 训练路径问题 + 归一化口径（Build 29）
+## 11. `--mask-history` 训练路径问题 + 归一化口径（Build 29）
 
 实测：同一 token 流、`-c 4096`，`--mask-history` 的每批 loss ≈ 11.9，`--no-mask-history` ≈ 1.47
 （各跑两次逐位一致；标签核对无误；推理侧同文本 PPL 2.03）。**训练请改用 `--no-mask-history`。**
@@ -230,7 +260,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 | `tools/lumina-train/lumina-train.cpp` | 修改 | 提示 `--mask-history` 的路径问题与推荐配置 |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | 修改 | Build 28 → 29 |
 
-## 10. 训练 loss 显示口径说明（Build 28）
+## 12. 训练 loss 显示口径说明（Build 28）
 
 进度条 loss 是累计均值；CE 核按全部行求均值，而 `ggml_opt_result_loss()` 的补偿项
 `ndata/nlabeled` 用「数据集点数 / 已标注行数」（单位不一致）→ 已标注行很少时读数被放大约 8 倍
@@ -242,7 +272,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 | `tools/lumina-train/lumina-train.cpp` | 修改 | 删除 `-c > 2048` 告警（结论有误）；新增 `--mask-history` 口径说明 |
 | `CMakeLists.txt` / `tools/rpc/rpc-server.cpp` | 修改 | Build 27 → 28 |
 
-## 11. 训练数据集磁盘流式落盘（Build 27）
+## 13. 训练数据集磁盘流式落盘（Build 27）
 
 `Lumina-Engine-train` 加载 `--dataset` 时，旧实现把整份语料追加进两个 `std::vector`
 （`int32` token ids + `uint8` 可训练掩码 = **5 B/token**），加载完成后才序列化成临时文件再 mmap。
@@ -263,7 +293,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 | Build 26 | 2074 MB | 29282 rec / 300,021,789 tok / 278,340 datapoints |
 | Build 27 | **645 MB** | 完全相同 |
 
-## 12. 训练梯度累加器修复（Build 26）
+## 14. 训练梯度累加器修复（Build 26）
 
 `llama-finetune` / `llama_opt_epoch()` 路径（`Lumina-Engine-train`）在
 `n_batch / n_ubatch > 1` 时，旧代码的梯度累加器从未清零：每个优化器步实际应用的是
@@ -281,7 +311,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 
 ---
 
-## 13. 控制台统一启动画面（Build 24）
+## 15. 控制台统一启动画面（Build 24）
 
 所有控制台工具启动时打印同一套 Lumina-Engine 启动画面（ASCII logo + Build 号 + 项目链接）：
 
@@ -296,7 +326,7 @@ Build 30 正常两轮后 `Exiting...`（37 行，exit 0）。
 
 ---
 
-## 14. `ggml/src/ggml-cpu/q1t.cpp`（新增，约 480 行）
+## 16. `ggml/src/ggml-cpu/q1t.cpp`（新增，约 480 行）
 
 Q1_0 专用推理内核。核心内容：
 
@@ -453,7 +483,7 @@ ggml_barrier(params->threadpool);
 
 ---
 
-## 15. `ggml/src/ggml-cpu/q1t.h`（新增）
+## 17. `ggml/src/ggml-cpu/q1t.h`（新增）
 
 ```c
 bool   ggml_cpu_q1t_supports_mul_mat(const struct ggml_tensor * dst);
@@ -464,7 +494,7 @@ void   ggml_compute_forward_mul_mat_q1t(const struct ggml_compute_params * param
 
 ---
 
-## 16. `ggml/src/ggml-cpu/ggml-cpu.c`（修改）
+## 18. `ggml/src/ggml-cpu/ggml-cpu.c`（修改）
 
 ### 3.1 include
 
@@ -506,7 +536,7 @@ if (ggml_cpu_q1t_supports_mul_mat(node)) {
 
 ---
 
-## 17. `ggml/src/ggml-cpu/CMakeLists.txt`（修改）
+## 19. `ggml/src/ggml-cpu/CMakeLists.txt`（修改）
 
 ```cmake
 ggml-cpu/iqp.cpp
@@ -517,7 +547,7 @@ ggml-cpu/q1t.h        # ← 新增
 
 ---
 
-## 18. `ggml/src/ggml-cpu/arch/x86/quants.c`（修改）
+## 20. `ggml/src/ggml-cpu/arch/x86/quants.c`（修改）
 
 ### 5.1 VNNI 宏（文件级）
 
@@ -560,7 +590,7 @@ const __m256i s32 = _mm256_madd_epi16(_mm256_maddubs_epi16(ones_8, sy), ones_16)
 
 ---
 
-## 19. `q1t.cpp` 内的二值查表（Q1LUT，默认启用）
+## 21. `q1t.cpp` 内的二值查表（Q1LUT，默认启用）
 
 新增于一文件内（无新文件）：
 
@@ -579,7 +609,7 @@ const __m256i s32 = _mm256_madd_epi16(_mm256_maddubs_epi16(ones_8, sy), ones_16)
 
 ---
 
-## 20. 模型无损压缩容器（Build 6/7/8，新增）
+## 22. 模型无损压缩容器（Build 6/7/8，新增）
 
 在**不量化、不剪枝**的前提下减小模型文件。新增/修改：
 
@@ -609,7 +639,7 @@ Q6_K 的 `d` 同样字节平面拆分、`scales` 奇偶拆分。解码器同时�
 
 ---
 
-## 21. 训练引擎与数据集支持（Build 9/10/11）
+## 23. 训练引擎与数据集支持（Build 9/10/11）
 
 新增纯 C++ 训练工具 `tools/lumina-train/`（交付名 `Lumina-Engine-train`），在冻结的量化基座上
 训练 LoRA 适配器（QLoRA）。Build 10 补齐 MoE 训练所需的 ggml 反向算子（`MUL_MAT_ID`、
@@ -626,7 +656,7 @@ Q6_K 的 `d` 同样字节平面拆分、`scales` 奇偶拆分。解码器同时�
 
 ---
 
-## 22. Vulkan 后端与默认设备策略（Build 12）
+## 24. Vulkan 后端与默认设备策略（Build 12）
 
 | 文件 | 类型 | 说明 |
 |------|------|------|

@@ -17,7 +17,7 @@ D:\Lumina-Engine\Lumina-Engine-Bin          (equivalently: <repo root>\Lumina-En
 ```
 
 - It sits next to the source directory `llama.cpp-b10991\`, under the repo root `D:\Lumina-Engine\`.
-- **55 files** in total: 14 CPU backend DLLs + all tools + runtime libraries.
+- **56 files** in total: 14 CPU backend DLLs + all tools + runtime libraries.
 - Assembly layout: **Clang build as the base (14 variants + tools + libomp), then the 9 MSVC
   variants overwrite their clang counterparts.**
 - Copy the whole folder to any compatible Windows x86-64 machine — no rebuild required.
@@ -25,7 +25,7 @@ D:\Lumina-Engine\Lumina-Engine-Bin          (equivalently: <repo root>\Lumina-En
   merely **build intermediates**, not deliverables.
 
 ```bat
-cd D:\Lumina-Engine\Lumina-Engine-Bin
+cd C:\Lumina-Engine\Lumina-Engine-Bin
 Lumina-Engine-bench.exe -m ..\Bonsai-8B.gguf -p 512 -n 128 -t 6
 Lumina-Engine-cli.exe   -m ..\Bonsai-8B.gguf -p "The capital of France is" -n 8 -t 6
 ```
@@ -144,7 +144,7 @@ D:\Lumina-Engine\
 ├─ configure-clang.bat               # configure Clang tree build-clang (14 variants)
 ├─ build-clang.bat                   # incremental build of build-clang
 ├─ configure.bat / build.bat         # legacy single-variant dev build (build\, not delivered)
-├─ Lumina-Engine-Bin\                # ★ the only delivery directory (55 files)
+├─ Lumina-Engine-Bin\                # ★ the only delivery directory (56 files)
 ├─ llama.cpp-b10991\
 │   ├─ build-release\bin\            # intermediate (MSVC, 9 variants)
 │   └─ build-clang\bin\              # intermediate (Clang, 14 variants)
@@ -172,15 +172,17 @@ D:\Lumina-Engine\
 ## 7. Post-build verification
 
 ```bat
-cd D:\Lumina-Engine\Lumina-Engine-Bin
+cd C:\Lumina-Engine\Lumina-Engine-Bin
 
-REM 1) Banner: should show Build 33 (Based on llama.cpp b-10991)
+REM 1) Banner: should show Build 41 (Based on llama.cpp b-10991)
 Lumina-Engine-cli.exe --version
 Lumina-Engine-server.exe --help
 Lumina-Engine-train.exe --version
 Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf -p "The capital of France is" -n 8 -t 6 --temp 0
+REM 1b) Skills (optional): the banner shows "skills : N loaded", /skills lists them
+Lumina-Engine-cli.exe -m ..\Bonsai-8B.gguf --skill
 
-REM 2) Confirm the file count (should be 55)
+REM 2) Confirm the file count (should be 56)
 dir /b | find /c /v ""
 
 REM 3) Confirm Q1LUT is active (AVX2 machines)
@@ -192,10 +194,10 @@ set GGML_Q1_LUT_DEBUG=
 
 Expected:
 
-- Banner shows `Build 33 (Based on llama.cpp b-10991)`; every console (`cli` / `server` / `train`
+- Banner shows `Build 41 (Based on llama.cpp b-10991)`; every console (`cli` / `server` / `train`
   / ...) prints the same ASCII logo + build number + project links at startup;
 - `-p "The capital of France is"` prints `Paris.`;
-- 55 files in the delivery directory (14 CPU variants + `ggml-vulkan.dll` + tools + runtime DLLs);
+- 56 files in the delivery directory (14 CPU variants + `ggml-vulkan.dll` + tools + runtime DLLs);
 - Q1LUT is enabled by default on AVX2 machines (`q1lut alloc` logs; disable with `GGML_Q1_LUT=0`).
 
 ---
