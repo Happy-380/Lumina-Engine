@@ -90,6 +90,11 @@ private:
     void add_system_prompt();
     void push_user_message(const std::string & text);
 
+    // Build 42: background KV-cache prefill for the next turn
+    // (runs while the user is reading the reply / typing the next prompt)
+    void start_kv_prefill();
+    void join_kv_prefill();
+
     // Build 40: automatic context compaction
     // summarize the older half of the history, keep the recent turns verbatim
     // force = manual /compact, which compacts even a short history

@@ -3382,7 +3382,8 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
         }
 
         if (g_prof_on) {
-            GGML_PROF_ADD(&g_prof_time [node->op], ggml_time_us() - prof_t0);
+            const int64_t prof_dt = ggml_time_us() - prof_t0;
+            GGML_PROF_ADD(&g_prof_time [node->op], prof_dt);
             GGML_PROF_ADD(&g_prof_calls[node->op], 1);
         }
 

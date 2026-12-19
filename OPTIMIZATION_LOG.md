@@ -9,7 +9,45 @@
 
 ---
 
-## Build 41（本次）：技能支持（Skills，codex / claude / agents 兼容）
+## Build 42（本次）：CLI 上下文预填充 + 集显 op-offload 自动关闭 + skill 目录自举
+
+### 1. 目标
+
+1. `--skill` 启动时自动创建空的 Lumina 技能目录 `~\.Lumina\skills`；
+2. 排查并消除 CLI 与 WebUI 的“上下文处理”体感差距；
+3. 让 Q4 模型更快；4. 重编 Build 42 并同步全部文档。
+
+### 2. 实现要点
+
+| 位置 | 实现 |
+| --- | --- |
+| `common/skills.cpp` / `.h` | `common_skills_ensure_lumina_dir()` 在 `--skill` 时创建 `%USERPROFILE%/.Lumina/skills`（空目录），server 与 CLI 都调用 |
+| `tools/cli/cli-context.cpp` | 每轮回复并完成自动压缩后，后台线程预填充 KV cache：`messages + {role:user, content:"."}` + `n_predict:0`，带同一份 `tools`；用户下次输入后、发真实请求前 join。新增 `--preencode/--no-preencode`（默认开） |
+| `common/common.cpp` | 设备策略在层留 CPU（`n_gpu_layers==0`）时自动 `cparams.op_offload=false`（MoE 特例旁）；显式 `--op-offload` 仍可覆盖 |
+| `src/llama-graph.cpp` | `build_rs` 跳过 0 行 extra 状态 gather/cpy |
+| `ggml/src/ggml-cpu/ops.cpp` | `get_rows_f32` 宽行（nr<nth、nc≥1024）按元素分段多线程拷贝，替代单线程逐行循环 |
+| 版本 | `LLAMA_BUILD_NUMBER` 41 → 42，`LUMINA_RPC_BUILD_NUMBER` / winmcp 同步 |
+
+### 3. 验证数据（LuminaLite-V1-Q4_K_M-v2.gguf，i5-10400，6 线程）
+
+| 项目 | 改动前 | 改动后 |
+| --- | --- | --- |
+| CLI 第二轮 prompt 重算（`enable_thinking=false`，`-lv 4`） | 118 tok / 2726 ms | **19 tok / 257 ms**（重算在后台预热中完成，约 4.6 s，仅占用户阅读/输入时间） |
+| server 默认 prompt 处理（137 token） | 40.3 t/s | **112.7–126.6 t/s（+185%～+215%）** |
+| llama-bench 配对 `-nopo 0,1`（`-p 128 -n 32 -t 6 -r 3`） | pp128 57.94 t/s / tg32 22.09 t/s | pp128 **111.71 t/s（+93%）** / tg32 21.42 t/s（噪声内） |
+| 线程数 4/6/8/10/12 | — | 6～10 线程 21.6–21.8 t/s，12 线程 20.6 t/s |
+
+### 4. 回退记录
+
+- **Q6_K GEMV 行预取**：`bench/bench_q6k.cpp` 单线程微基准（248320×1024 tied lm_head，208 MB Q6_K）
+  显示 DRAM +5～15%、L3 +50%；但真实 6 线程引擎里 `mul_mat_one_chunk` 的整行预取 A/B 为
+  21.37 → 21.27 t/s（无收益/略负），代码已完整回退。参数化预取距离（2–20 行）也已试过。
+- 生成端已接近本机流式带宽上限（6 线程纯读 15 GB/s；每 token 约 529 MB 权重 → 理论上限 ≈28 t/s），
+  当前实测 21–22 t/s；本次稳定收益在 prompt/上下文处理侧。
+
+---
+
+## Build 41（历史）：技能支持（Skills，codex / claude / agents 兼容）
 
 ### 1. 目标
 

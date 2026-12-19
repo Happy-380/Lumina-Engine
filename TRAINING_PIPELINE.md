@@ -1,7 +1,9 @@
 # Lumina-Engine 三段式训练流程（Stage1 → Stage2 → Stage3）
 
 > 适用：`SmallThinker-4BA0.6B-Instruct`（MoE）QLoRA 三阶段微调
-> 工具：`Lumina-Engine-Bin\Lumina-Engine-train.exe`（Build 40）
+> 工具：`Lumina-Engine-Bin\Lumina-Engine-train.exe`（Build 42）
+>
+> **Build 42：训练代码与数值未变**（仅上下文预填充/op-offload 策略/skill 目录与版本号变更；`train` 走 `common_init_from_params`，层留 CPU 时同样受益于 op-offload 自动关闭）。
 >
 > **Build 33：训练代码与数值未变**（只新增 `prism.hadamard.*` 旋转推理支持 + 版本号）。
 > 顺带确认一个**既有**限制（与 Build 33 无关）：Qwen3.5 系列（`qwen35`）在 `-b/-ub ≥ 96` 时会触发

@@ -242,3 +242,15 @@ Lumina-Engine-bench.exe -m Bonsai-8B.gguf -p 64 -n 128 -t 6 -r 2
 ```
 It prints `q1lut alloc` lines; no output means it is not active (e.g. no AVX2, `GGML_Q1_LUT=0`, or
 `ne01 < 32`).
+
+
+## Slow prompt / context processing on integrated-GPU machines (Build 42)
+
+The automatic device policy keeps `n_gpu_layers = 0` when only an integrated GPU (or no GPU) is present.
+Up to Build 41 `op_offload` was still enabled, so every host op was offloaded to the iGPU with a
+host<->device synchronisation penalty; on dense Qwen3.5/Q4_K_M prompt processing ran at ~40 t/s.
+Build 42 disables `op_offload` automatically in this case (measured 40 -> 114 t/s, generation
+unchanged). If you explicitly pass `--op-offload`, use `--no-op-offload` instead (or drop the flag)
+to let the automatic policy work. A slow CLI context can also come from re-processing the previous
+answer every turn: since Build 42 the CLI pre-fills the KV cache in the background by default
+(`--preencode`; disable with `--no-preencode`), so the next turn only processes the new message.

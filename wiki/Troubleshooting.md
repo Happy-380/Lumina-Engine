@@ -221,3 +221,13 @@ set GGML_Q1_LUT_DEBUG=1
 Lumina-Engine-bench.exe -m Bonsai-8B.gguf -p 64 -n 128 -t 6 -r 2
 ```
 会打印 `q1lut alloc` 行；无输出说明未启用（如 CPU 无 AVX2、`GGML_Q1_LUT=0`，或 `ne01 < 32`）。
+
+
+## 集显机器上 prompt / 上下文处理很慢（Build 42）
+
+自动设备策略在只有集显（或没有独显）时会保持 `n_gpu_layers = 0`（层留在 CPU）。Build 41 及以前
+`op_offload` 仍默认开启，每个算子都被 offload 到集显并付主机同步开销，稠密 Qwen3.5/Q4_K_M 的 prompt
+处理只有 ~40 t/s；Build 42 起该场景自动关闭 `op_offload`（实测 40 → 114 t/s，生成速度不变）。
+若你显式传了 `--op-offload` 想强制用集显算子，请显式设为 `--no-op-offload`，或直接删掉该参数让自动策略生效。
+CLI 的“上下文处理”慢还可能来自每轮重算上一段回答：Build 42 起 CLI 默认在后台预填充 KV cache
+（`--preencode`，可用 `--no-preencode` 关闭），下一轮只算新消息。

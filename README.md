@@ -4,7 +4,7 @@
 
 > 基于 llama.cpp b-10991 的 Windows x86-64 推理 / 压缩 / 训练引擎：为 **Bonsai Q1_0** 提供专用 CPU 内核，支持 **PrismML 三元（Q2_0）Bonsai 的 `prism.hadamard.*` 权重旋转**，同时提供面向更多模型的 **Vulkan 加速、自动设备策略、无损压缩与 QLoRA 训练**。
 
-![Build](https://img.shields.io/badge/build-41-blue)
+![Build](https://img.shields.io/badge/build-42-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -88,7 +88,7 @@ Bonsai-8B 的全部权重都是 1-bit（`Q1_0`，128 个权重共享一个 fp16 
 - **模型无损压缩**：`.gguf.lumina` 容器把 Q4_K / Q6_K 的 `d/dmin/scales` 与权重流分开排列后再 DEFLATE（F32 张量单独压缩）。以 `SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf` 为例，2.63 GB → 2.48 GB（**94.28%**），解压后 SHA-256 与原始文件逐字节一致。
 - **内置训练引擎**：`Lumina-Engine-train` 直接对 Q4_K / Q8_0 / Q1_0 量化模型做 **QLoRA**，支持 JSONL 数据集、检查点、断点续训、MoE 专家适配器，以及 8 GB 机器上的长上下文训练（注意力反向现场重算 + 数据集 mmap，`-c 8192` 约 3.5 GiB；`-c 32768` 实测约 4.0 GiB，属于 8 GB 的贴边场景，详见 `HANDOFF.md` Build 30）。
 - **一条命令交付**：`build-bin.bat` 依次编译 MSVC + Clang 双树并组装运行目录，不需要手工拷贝 DLL。
-- **技能支持（Build 41）**：兼容 codex / claude / agents 的技能目录（含 Lumina 专有 `~\.Lumina\skills`），`--skill` 启动即加载；模型先只看 `name + description` 目录，调用 `skill` 工具后才拿到完整 `SKILL.md`；CLI 与 WebUI 都支持。
+- **技能支持（Build 41/42）**：兼容 codex / claude / agents 的技能目录（含 Lumina 专有 `~\.Lumina\skills`，Build 42 起 `--skill` 启动时若目录不存在会自动创建空目录），`--skill` 启动即加载；模型先只看 `name + description` 目录，调用 `skill` 工具后才拿到完整 `SKILL.md`；CLI 与 WebUI 都支持。
 - **长对话自动压缩（Build 40）**：上下文用到 95% 窗口时，自动把较早的对话浓缩成结构化摘要、保留最近 1/4 窗口原文；CLI 与 WebUI 都支持，原始历史不删除，CLI 还可 `/compact` 手动触发。
 
 ---
@@ -370,6 +370,8 @@ v
 `parallel_tool_calls=false`、不该调用、无 `tools`、以及内置 MCP `win_list_windows` 端到端）。
 
 ## 技能（Skills，Build 41）
+
+> **Build 42**：`--skill` 启动时若 `~\.Lumina\skills` 不存在会自动创建一个空目录（CLI 与 server 都生效）。
 
 兼容 codex / claude / agents 的技能目录。启动时加 `--skill` 才加载（**默认关闭**），CLI 与 server（WebUI）都支持。
 
@@ -682,6 +684,7 @@ Lumina-Engine/
 
 | Build | 主要内容 |
 |------:|----------|
+| **42** | CLI 上下文提速 + Q4 预填充提速 + skill 目录自举：① `--skill` 启动时若 `~/.Lumina/skills` 不存在自动创建空目录；② CLI 每轮回复后在后台预填充 KV cache（`--preencode` 默认开，`--no-preencode` 关闭），实测下一轮 prompt 重算 118→19 token（2726→257 ms）；③ 层留在 CPU 时自动关闭集显 op-offload（显式 `--op-offload` 仍可覆盖），Q4_K_M 模型 prompt 处理 40→114 t/s（+185%，llama-bench pp128 57.9→111.7 t/s），生成速度不变（≈21.3 t/s）；④ `build_rs` 跳过 0 行节点、`get_rows_f32` 宽行多线程拷贝；Q6_K 行预取经真机 A/B 无收益已回退 |
 | **41** | 技能支持（Skills）：兼容 codex / claude / agents 技能目录与 Lumina 专有 `~/.Lumina/skills`，`--skill` 启动才加载（默认关）；模型先只拿 `name + description` 目录，调用 `skill` 工具后返回完整 `SKILL.md`（渐进式披露），同一对话内去重；CLI 新增 `/skills`，WebUI 工具设置页新增「技能」列表；新增 `GET /skills` 端点 |
 | **40** | 上下文自动压缩：上下文用到 95% 窗口时把较早对话浓缩成结构化摘要、保留最近 1/4 窗口原文，CLI 与 WebUI 都支持；完成后报告压缩 token 数与本对话压缩次数；CLI 也可 `/compact` 手动触发；摘要按窗口分块 map-reduce，原始历史不删除 |
 | **39** | Qwen3.5 工具调用解析加固：`</parameter>` / `<function=…>` / `<tool_call>` 周围的换行改成可选（紧凑 XML 也能解析，且换行不会混进参数值）；`parallel_tool_calls=false` 时连发的多个 `<tool_call>` 也全部解析；`<think>` 里的调用正确截断推理。构建侧：应用图标 `.res` 改为一次编译、所有 exe 共用（不再依赖 `cmake -E cmake_llvm_rc`） |

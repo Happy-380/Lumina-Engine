@@ -280,6 +280,31 @@ static std::vector<fs::path> scan_roots(const std::string & cwd) {
     return roots;
 }
 
+std::string common_skills_ensure_lumina_dir(bool * created) {
+    if (created) {
+        *created = false;
+    }
+    const char * home_env = std::getenv("USERPROFILE");
+    if (!home_env || !home_env[0]) {
+        home_env = std::getenv("HOME");
+    }
+    if (!home_env || !home_env[0]) {
+        return std::string();
+    }
+    const fs::path dir = fs::path(home_env) / ".Lumina" / "skills";
+    std::error_code ec;
+    const bool existed = fs::is_directory(dir, ec);
+    ec.clear();
+    fs::create_directories(dir, ec);
+    if (ec) {
+        return std::string();
+    }
+    if (created && !existed) {
+        *created = true;
+    }
+    return dir.u8string();
+}
+
 std::vector<std::string> common_skills_dirs(const std::string & cwd) {
     std::vector<std::string> out;
     for (const auto & root : scan_roots(cwd)) {

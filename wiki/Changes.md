@@ -1,3 +1,20 @@
+## Build 42（最新）：CLI 上下文预填充 + 集显 op-offload 自动关闭 + skill 目录自举
+
+- **`--skill` 目录自举**：`common/skills.cpp` 新增 `common_skills_ensure_lumina_dir()`，server 与 CLI
+  带 `--skill` 启动时若 `~/.Lumina/skills` 不存在则创建空目录（server 打印 `created empty skill directory ...`）。
+- **CLI 后台 KV 预填充**：`tools/cli/cli-context.cpp` 每轮回复后起后台线程，以 `messages + 空 user 占位 "."`、
+  `n_predict: 0`（带同一份 tools）向 `/v1/chat/completions` 预热 KV cache；下次输入后、发真实请求前 join。
+  新增 `--preencode/--no-preencode`（`common/common.h`、`common/arg.cpp`）默认开。
+  实测下一轮 prompt 重算 118→19 token（2726→257 ms）。
+- **集显 op-offload 自动关闭**：`common/common.cpp` 在 `n_gpu_layers == 0` 且用户未显式指定
+  `--op-offload/--no-op-offload` 时关闭 `cparams.op_offload`（原有 MoE 特例旁）。
+  LuminaLite/Qwen3.5-0.8B Q4_K_M：prompt 处理 40→114 t/s（+185%），llama-bench pp128 57.9→111.7 t/s，
+  单 token 生成不变（≈21.3 t/s）。
+- **递推状态拷贝**：`src/llama-graph.cpp` 的 `build_rs` 在 extra 状态为 0 行时跳过 gather+cpy；
+  `ggml/src/ggml-cpu/ops.cpp` 的 `get_rows_f32` 对宽行（nr<nth、nc≥1024）做多线程分段拷贝。
+- **已回退**：`ggml-cpu.c` 中 Q6_K GEMV 行预取经 6 线程真机 A/B 无收益（21.37→21.27 t/s），未进交付。
+- 版本号：`build 41` → `build 42`（`LLAMA_BUILD_NUMBER`、`LUMINA_RPC_BUILD_NUMBER`、winmcp 横幅同步）。
+
 ## 0. 技能支持（Skills，Build 41）
 
 - **兼容目录**：项目级 `.agents/skills`、`.codex/skills`、`.claude/skills`、`.dsh/skills`、

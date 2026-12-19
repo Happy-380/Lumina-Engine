@@ -174,7 +174,7 @@ D:\Lumina-Engine\
 ```bat
 cd C:\Lumina-Engine\Lumina-Engine-Bin
 
-REM 1) Banner: should show Build 41 (Based on llama.cpp b-10991)
+REM 1) Banner: should show Build 42 (Based on llama.cpp b-10991)
 Lumina-Engine-cli.exe --version
 Lumina-Engine-server.exe --help
 Lumina-Engine-train.exe --version
@@ -194,7 +194,7 @@ set GGML_Q1_LUT_DEBUG=
 
 Expected:
 
-- Banner shows `Build 41 (Based on llama.cpp b-10991)`; every console (`cli` / `server` / `train`
+- Banner shows `Build 42 (Based on llama.cpp b-10991)`; every console (`cli` / `server` / `train`
   / ...) prints the same ASCII logo + build number + project links at startup;
 - `-p "The capital of France is"` prints `Paris.`;
 - 56 files in the delivery directory (14 CPU variants + `ggml-vulkan.dll` + tools + runtime DLLs);

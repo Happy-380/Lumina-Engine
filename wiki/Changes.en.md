@@ -1,3 +1,25 @@
+## Build 42 (latest): CLI context pre-fill + automatic iGPU op-offload off + skill directory bootstrap
+
+- **`--skill` directory bootstrap**: `common/skills.cpp` adds `common_skills_ensure_lumina_dir()`;
+  the server and the CLI create an empty `~/.Lumina/skills` when it is missing (the server logs
+  `created empty skill directory ...`).
+- **CLI background KV pre-fill**: after every reply `tools/cli/cli-context.cpp` starts a background
+  thread that sends `messages + {role:user, content: "."}` with `n_predict: 0` and the same `tools` to
+  `/v1/chat/completions`, warming the KV cache for the next turn; the thread is joined after the next
+  input is read and before the real request. New flags `--preencode/--no-preencode` (default on) in
+  `common/common.h` / `common/arg.cpp`. Measured next-turn prompt reprocessing: 118 -> 19 tokens
+  (2726 -> 257 ms).
+- **iGPU op-offload disabled automatically**: `common/common.cpp` turns `cparams.op_offload` off when
+  `n_gpu_layers == 0` and the user did not explicitly pass `--op-offload/--no-op-offload` (next to the
+  existing MoE special case). LuminaLite/Qwen3.5-0.8B Q4_K_M: prompt processing 40 -> 114 t/s (+185%),
+  llama-bench pp128 57.9 -> 111.7 t/s, generation unchanged (~21.3 t/s).
+- **Recurrent state copies**: `src/llama-graph.cpp` `build_rs` skips the gather+cpy when the extra
+  state has 0 rows; `ggml/src/ggml-cpu/ops.cpp` `get_rows_f32` copies wide rows (nr<nth, nc>=1024)
+  in parallel chunks.
+- **Reverted**: Q6_K GEMV row prefetch in `ggml-cpu.c` showed no gain in the 6-thread engine
+  (21.37 -> 21.27 t/s) and was not shipped.
+- Version: `build 41` -> `build 42` (`LLAMA_BUILD_NUMBER`, `LUMINA_RPC_BUILD_NUMBER`, winmcp banner).
+
 ## 0. Agent skills (Build 41)
 
 - **Compatible directories**: project level `.agents/skills`, `.codex/skills`, `.claude/skills`,

@@ -1373,6 +1373,17 @@ common_init_result::common_init_result(common_params & params, bool model_only) 
         cparams.op_offload = false;
     }
 
+    // Build 42: when the device policy keeps all model layers on the CPU (integrated
+    // GPU only, or CPU-only), offloading individual host ops to the iGPU makes dense
+    // models *slower* because every op pays a host<->device synchronisation on top of
+    // the small Vulkan kernel. Measured on LuminaLite/Qwen3.5-0.8B Q4_K_M (UHD 630,
+    // i5-10400): prompt processing 40 -> 114 t/s (+185%), token generation unchanged.
+    // An explicit --op-offload / --no-op-offload always wins.
+    if (!params.no_op_offload_set && cparams.op_offload && params.n_gpu_layers == 0) {
+        COM_INF("%s", "layers stay on CPU: disabling GPU op-offload (CPU prompt processing is faster)\n");
+        cparams.op_offload = false;
+    }
+
     const llama_vocab * vocab = llama_model_get_vocab(model);
 
     // load and optionally apply lora adapters

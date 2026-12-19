@@ -27,6 +27,12 @@ std::vector<common_skill> common_skills_scan(const std::string & cwd = std::stri
 // Directories that were scanned, for logging / diagnostics.
 std::vector<std::string> common_skills_dirs(const std::string & cwd = std::string());
 
+// Build 42: makes sure the Lumina-specific user skill directory
+// (<home>/.Lumina/skills) exists. Called when --skill is enabled so a fresh
+// install always has an obvious place to drop SKILL.md folders. Returns the
+// directory path, or an empty string when no home directory could be resolved.
+std::string common_skills_ensure_lumina_dir(bool * created = nullptr);
+
 // Full instructions for one skill: a small header (name and location) plus the
 // SKILL.md body, so the model can follow it and find referenced files.
 std::string common_skills_body(const common_skill & skill);

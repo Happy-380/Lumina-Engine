@@ -1830,6 +1830,14 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
         }
     ).set_examples({LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SHOW_TIMINGS"));
     add_opt(common_arg(
+        {"--preencode"},
+        {"--no-preencode"},
+        string_format("whether to pre-fill the server KV cache in the background after each CLI response (default: %s)", params.preencode ? "true" : "false"),
+        [](common_params & params, bool value) {
+            params.preencode = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_PREENCODE"));
+    add_opt(common_arg(
         {"-f", "--file"}, "FNAME",
         "a file containing the prompt (default: none)",
         [](common_params & params, const std::string & value) {

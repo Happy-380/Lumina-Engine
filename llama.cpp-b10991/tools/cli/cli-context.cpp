@@ -7,6 +7,7 @@
 #include "log.h"
 #include "console.h"
 #include "json.h"
+#include "skills.h"
 
 #include <algorithm>
 #include <cctype>
@@ -14,6 +15,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <thread>
 
 using json = common_json;
 
@@ -22,6 +24,7 @@ struct cli_context_impl {
     json pending_media = json::array(); // staged multimodal content parts
     json tools         = json::array(); // tool definitions fetched from /tools (empty = tools off)
     std::set<std::string> loaded_skills; // Build 41: skills already sent to the model
+    std::thread kv_prefill;             // Build 42: background KV-cache prefill
 };
 
 cli_context::cli_context(const common_params & params) : params(params), impl(new cli_context_impl()) {}
@@ -169,6 +172,9 @@ bool cli_context::init() {
         fetch_tool_catalog();
     }
     if (params.skill) {
+        // Build 42: mirror the server-side directory bootstrap for --server-base
+        // setups (the local server thread already does this itself).
+        common_skills_ensure_lumina_dir();
         fetch_skill_catalog();
     }
 
@@ -600,6 +606,58 @@ void cli_context::fetch_skill_catalog() {
     }
 }
 
+// Build 42: background KV-cache prefill.
+//
+// Every chat template re-renders past assistant turns slightly differently from
+// the tokens the model actually generated (for example Qwen3.5 only keeps the
+// <think> header on the *last* assistant message), so a plain next-turn request
+// loses the KV cache right at the previous answer and re-processes that whole
+// answer before it can emit the first token. The WebUI hides this by pre-encoding
+// after each response; the CLI now does the same, but with a dummy trailing user
+// turn "." so the rendered prefix matches the next real request up to "user\n".
+// The request runs in a background thread while the user reads/types, and is
+// joined before the next real request so the two never compete for a slot.
+void cli_context::join_kv_prefill() {
+    if (impl->kv_prefill.joinable()) {
+        impl->kv_prefill.join();
+    }
+}
+
+void cli_context::start_kv_prefill() {
+    join_kv_prefill();
+    if (!params.preencode || impl->messages.size() < 2) {
+        return;
+    }
+
+    json snapshot = impl->messages;
+    snapshot.push_back({
+        {"role",    "user"},
+        {"content", "."},
+    });
+
+    json body = {
+        {"messages",   std::move(snapshot)},
+        {"stream",     false},
+        {"n_predict",  0},
+    };
+    if (!client.model.empty()) {
+        body["model"] = client.model;
+    }
+    if (!impl->tools.empty()) {
+        body["tools"] = impl->tools;
+    }
+
+    cli_client pf_client = client;
+    const std::string payload = body.dump();
+    impl->kv_prefill = std::thread([pf_client, payload]() mutable {
+        try {
+            pf_client.post("/v1/chat/completions", payload);
+        } catch (...) {
+            // prefill is best-effort; a failure must never reach the user
+        }
+    });
+}
+
 // run every tool call the model asked for, print a one-line summary and append
 // the results as ``role: tool`` messages so the next turn can use them
 bool cli_context::run_tool_calls(const json & tool_calls) {
@@ -982,6 +1040,10 @@ int cli_context::run() {
             break;
         }
 
+        // Build 42: wait for the background KV prefill (started after the
+        // previous reply) before handling the next input or request.
+        join_kv_prefill();
+
         // remove trailing newline
         if (buffer.back() == '\n') {
             buffer.pop_back();
@@ -1109,6 +1171,7 @@ int cli_context::run() {
             cur_msg += buffer;
         }
 
+
         // generate response
         if (add_user_msg) {
             push_user_message(cur_msg);
@@ -1227,6 +1290,9 @@ int cli_context::run() {
         if (params.single_turn) {
             break;
         }
+
+        // Build 42: warm the KV cache for the next turn while the user types
+        start_kv_prefill();
     }
 
     ui::show_message("\n\nExiting...");
@@ -1235,6 +1301,7 @@ int cli_context::run() {
 }
 
 void cli_context::shutdown() {
+    join_kv_prefill();
     if (server) {
         server->stop();
         server.reset();

@@ -4,7 +4,7 @@
 
 > A Windows x86-64 inference / compression / training engine built on llama.cpp b-10991: dedicated CPU kernels for **Bonsai Q1_0**, support for the **PrismML ternary (Q2_0) `prism.hadamard.*` weight rotation**, plus **Vulkan acceleration, automatic device policy, lossless compression, and QLoRA training** for a wider range of models.
 
-![Build](https://img.shields.io/badge/build-41-blue)
+![Build](https://img.shields.io/badge/build-42-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -88,7 +88,7 @@ The upstream generic Q1_0 kernel converts to float every 32 weights and does not
 - **Lossless model compression**: the `.gguf.lumina` container separates the `d/dmin/scales` fields of Q4_K / Q6_K from the weight streams and then applies DEFLATE (F32 tensors are compressed separately). For `SmallThinker-4BA0.6B-Instruct.Q4_K_M.gguf`, 2.63 GB → 2.48 GB (**94.28%**), with a byte-identical SHA-256 after decompression.
 - **Built-in training engine**: `Lumina-Engine-train` performs **QLoRA** directly on Q4_K / Q8_0 / Q1_0 / Q2_0 quantized models, with JSONL datasets, checkpoints, resume, MoE expert adapters, and long-context training on an 8 GB machine (attention recomputation during backward + dataset mmap; ~3.5 GiB at `-c 8192`, ~4.0 GiB at `-c 32768`, which is tight for 8 GB - see `HANDOFF.md` Build 30).
 - **One-command delivery**: `build-bin.bat` builds the MSVC + Clang trees and assembles the runtime directory; no manual DLL copying.
-- **Agent skills (Build 41)**: compatible with the codex / claude / agents skill directories (including the Lumina-specific `~/.Lumina/skills`); load them with `--skill`. The model only sees the `name + description` catalog first and receives the full `SKILL.md` when it calls the `skill` tool. CLI and WebUI both supported.
+- **Agent skills (Build 41/42)**: compatible with the codex / claude / agents skill directories (including the Lumina-specific `~/.Lumina/skills`, which `--skill` now creates empty on first start); load them with `--skill`. The model only sees the `name + description` catalog first and receives the full `SKILL.md` when it calls the `skill` tool. CLI and WebUI both supported.
 - **Automatic context compaction (Build 40)**: when 95% of the context window is in use, the older conversation is condensed into a structured summary while the last quarter of the window is kept verbatim; CLI and WebUI both support it, the full history is never deleted, and the CLI can force it with `/compact`.
 
 ---
@@ -374,6 +374,8 @@ Verification: `bench/test_tool_parse.py` (server with `--jinja`; thinking on/off
 `parallel_tool_calls=false`, no-call, no tools, and the built-in MCP `win_list_windows` end to end).
 
 ## Agent skills (Build 41)
+
+> **Build 42**: starting with `--skill` now creates an empty `~/.Lumina/skills` when it does not exist (both CLI and server).
 
 Compatible with the codex / claude / agents skill directories. Skills are only loaded when the server is started with `--skill` (off by default); both the CLI and the server (WebUI) support them.
 
@@ -689,6 +691,7 @@ No. The Q1_0-specific kernels only affect 1-bit models; the 14 CPU variants, Vul
 
 | Build | Highlights |
 |------:|------------|
+| **42** | CLI context speed-up + Q4 prefill speed-up + skill directory bootstrap: (1) `--skill` creates an empty `~/.Lumina/skills` when missing; (2) after every CLI reply a background thread pre-fills the KV cache (`--preencode`, on by default; disable with `--no-preencode`), next-turn prompt reprocessing 118 -> 19 tokens (2726 -> 257 ms); (3) when layers stay on CPU, GPU op-offload is disabled automatically (explicit `--op-offload` still wins): Q4_K_M prompt processing 40 -> 114 t/s (+185%, llama-bench pp128 57.9 -> 111.7 t/s), generation unchanged (~21.3 t/s); (4) `build_rs` skips empty 0-row nodes and `get_rows_f32` copies wide rows across threads; a Q6_K row-prefetch experiment showed no multi-thread gain and was reverted |
 | **41** | Agent skills: compatible with the codex / claude / agents skill directories and the Lumina-specific `~/.Lumina/skills`, loaded only with `--skill` (off by default); the model sees only the `name + description` catalog and gets the full `SKILL.md` when it calls the `skill` tool (progressive disclosure), with per-conversation de-duplication; new `/skills` CLI command, a localized Skills list in the WebUI tool settings, and a `GET /skills` endpoint |
 | **40** | Automatic context compaction: at 95% of the context window the older conversation is condensed into a structured summary while the last quarter of the window is kept verbatim, in both the CLI and the WebUI; the number of tokens saved and the per-conversation compaction count are shown; `/compact` forces it manually; summarization is a window-sized map-reduce and the original history is never deleted |
 | **39** | Qwen3.5 tool-call parsing hardened: whitespace around `</parameter>` / `<function=…>` / `<tool_call>` is optional (compact XML parses, and no newline leaks into the value); a burst of `<tool_call>` blocks is parsed even with `parallel_tool_calls=false`; a call inside `<think>` cuts the reasoning correctly. Build side: the icon `.res` is compiled once and shared by every exe (no more `cmake -E cmake_llvm_rc`) |

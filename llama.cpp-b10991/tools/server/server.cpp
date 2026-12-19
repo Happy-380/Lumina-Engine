@@ -370,6 +370,13 @@ int llama_server(common_params & params, int argc, char ** argv) {
     // SKILL.md is read when the model calls the "skill" tool.
     std::vector<common_skill> skills;
     if (params.skill) {
+        // Build 42: create the Lumina-specific skill directory (~/.Lumina/skills)
+        // on first use so a fresh install has a place to drop SKILL.md folders.
+        bool skill_dir_created = false;
+        const std::string skill_dir = common_skills_ensure_lumina_dir(&skill_dir_created);
+        if (skill_dir_created) {
+            SRV_INF("agent skills: created empty skill directory %s\n", skill_dir.c_str());
+        }
         skills = common_skills_scan();
         SRV_INF("agent skills: %zu loaded\n", skills.size());
         for (const auto & skill : skills) {

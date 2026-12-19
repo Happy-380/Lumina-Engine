@@ -5166,6 +5166,32 @@ static void ggml_compute_forward_get_rows_f32(
     const int ith = params->ith;
     const int nth = params->nth;
 
+    // Build 42: recurrent-state rows (Qwen3.5 GDN state = 1 MiB per layer) are
+    // copied with nr == 1..n_seqs rows. Splitting work by rows leaves all but
+    // one thread idle, so copy such wide rows in parallel chunks instead.
+    // (The old scalar loop on a single core was ~50% of the Qwen3.5 token time.)
+    if (nr > 0 && nr < nth && nc >= 1024) {
+        const int64_t total = nr * nc;
+        const int64_t per   = (total + nth - 1)/nth;
+        int64_t e = per*ith;
+        const int64_t e_end = MIN(e + per, total);
+        while (e < e_end) {
+            const int64_t i   = e / nc;
+            const int64_t c0  = e - i*nc;
+            const int64_t c1  = MIN(nc, c0 + (e_end - e));
+            const int64_t i12 = i/(ne11*ne10);
+            const int64_t i11 = (i - i12*ne11*ne10)/ne10;
+            const int64_t i10 = (i - i12*ne11*ne10 - i11*ne10);
+            const int64_t i01 = *(int32_t *) ((char *) src1->data + i10*nb10 + i11*nb11 + i12*nb12);
+            GGML_ASSERT(i01 >= 0 && i01 < ne01);
+            const float * src_row = (const float *) ((char *) src0->data + i01*nb01 + i11*nb02 + i12*nb03);
+            float *       dst_row = (float *)       ((char *)  dst->data + i10*nb1  + i11*nb2  + i12*nb3);
+            memcpy(dst_row + c0, src_row + c0, (size_t) (c1 - c0)*sizeof(float));
+            e += c1 - c0;
+        }
+        return;
+    }
+
     // rows per thread
     const int dr = (nr + nth - 1)/nth;
 
