@@ -6,6 +6,7 @@
 // macOS/Linux builds a portable subset (shell, files, system info).
 
 #include "mcp-win.h"
+#include "math-engine.h"
 
 #include <nlohmann/json.hpp>
 
@@ -1636,6 +1637,52 @@ json tool_wait(const json & args) {
 #endif // _WIN32
 
 // ===========================================================================
+// calculator (cross-platform, pure C++)
+// ===========================================================================
+
+json schema_calculate() {
+    const char * expr_desc =
+        "Expression, algebra command, or equation(s) to solve. "
+        "Examples: '2+3*4', '1/3+1/6', 'sqrt(8)', 'ln(e^3)', 'sin(30)' (with angle_unit='deg'), "
+        "'factor(x^2-5x+6)', 'expand((x+1)^3)', 'solve(x^2-5x+6=0, x)', "
+        "'solve(x+y=5, x-y=1, {x,y})', 'solve(x+y=5, x-y=1)' or 'x+y=5; x-y=1'. "
+        "Use * for multiplication, ^ for powers, ( ) or [ ] for grouping, pi and e for constants. "
+        "Functions: sqrt, cbrt, abs, ln, log(x[,base]), sin, cos, tan, asin, acos, atan, "
+        "sinh, cosh, tanh, floor, ceil, round, min, max, gcd, lcm, fact. "
+        "Algebra: simplify(expr), expand(expr), factor(expr). "
+        "Solve one equation: solve(equation, variable) or solve(equation); "
+        "solve a system: solve(eq1, eq2, ..., {x, y, ...}) or put equations in {...}. "
+        "A bare equation with '=' is also solved. "
+        "Write angles as '30deg' or '1rad' to override angle_unit for a single value.";
+    return json{{"type", "object"},
+                {"properties", {
+                    {"expression", {{"type", "string"}, {"description", expr_desc}}},
+                    {"angle_unit", {{"type", "string"}, {"enum", json::array({"rad", "deg"})},
+                                    {"description", "Unit for plain-number trig arguments: 'rad' (default) or 'deg'. With 'deg', sin(30) = 1/2."}}},
+                    {"result_form", {{"type", "string"}, {"enum", json::array({"both", "exact", "decimal"})},
+                                     {"description", "How to show the result. 'both' (default): exact symbolic form plus a decimal approximation. 'exact': keep fractions, radicals such as sqrt(2), pi and e, without decimal approximation. 'decimal': decimal number only."}}},
+                    {"decimal_places", {{"type", "integer"}, {"minimum", -1}, {"maximum", 15},
+                                        {"description", "Decimal places for approximations, 0..15. Use 3 for three decimal places (e.g. sqrt(2) -> 1.414, 1/3 -> 0.333). Default -1 keeps the standard precision. Exact integers and fractions are not altered by rounding."}}}}},
+                {"required", json::array({"expression"})}};
+}
+
+json tool_calculate(const json & args) {
+    const std::string expression = json_get_str(args, "expression");
+    if (expression.empty()) {
+        return json{{"content", json::array({text_part("expression is required")})}, {"isError", true}};
+    }
+    const std::string unit = json_get_str(args, "angle_unit", "rad");
+    const std::string form = json_get_str(args, "result_form", "both");
+    const int decimal_places = json_get_int(args, "decimal_places", -1);
+    math_engine::result r = math_engine::calculate(expression, unit, form, decimal_places);
+    json out = ok_text(r.text);
+    if (!r.ok) {
+        out["isError"] = true;
+    }
+    return out;
+}
+
+// ===========================================================================
 // tool catalog
 // ===========================================================================
 
@@ -1768,6 +1815,12 @@ json tool_clipboard_write(const json &);
 
 const std::vector<tool_entry> & catalog() {
     static const std::vector<tool_entry> tools = {
+        {"calculate", "Calculate",
+         "Calculator for arithmetic, fractions, powers, roots, logarithms, trigonometry (rad/deg), "
+         "algebra (simplify/expand/factor) and equations/systems. Use this for all math instead of mental arithmetic. "
+         "result_form='exact' keeps radicals/pi/e; decimal_places=N rounds decimal approximations to N places. "
+         "See the expression schema for syntax and examples.",
+         schema_calculate, tool_calculate, false},
         {"system_info", "System Info",
          "Report OS version, architecture, user, elevation, monitors, drives and the working directory.",
          schema_system_info, tool_system_info, false},
@@ -1989,7 +2042,10 @@ std::string handle_message(const std::string & request_json) {
             {"instructions",
              "Native Windows desktop tools provided by Lumina-Engine. "
              "Use screenshot before clicking so coordinates come from the live screen. "
-             "Destructive system commands require explicit user consent."},
+             "Destructive system commands require explicit user consent. "
+             "For any arithmetic, algebra or equation, call the calculate tool with a clear expression; "
+             "do not compute in your head. Use result_form='exact' to keep roots/pi/e exact, or set decimal_places=3 "
+             "to round decimal approximations to three places."},
         });
     }
     if (method == "ping") {

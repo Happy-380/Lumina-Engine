@@ -6,7 +6,11 @@
 
 set(TARGET mcp-win)
 
-add_library(${TARGET} STATIC mcp-win.cpp)
+add_library(${TARGET} STATIC mcp-win.cpp math-engine.cpp)
+
+if (MSVC)
+    target_compile_options(${TARGET} PRIVATE /utf-8)
+endif()
 
 target_include_directories(${TARGET} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(${TARGET} PUBLIC vendor::nlohmann ${CMAKE_THREAD_LIBS_INIT})

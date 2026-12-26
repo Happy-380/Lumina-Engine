@@ -4,7 +4,7 @@
 
 > 基于 llama.cpp b-10991 的 Windows x86-64 推理 / 压缩 / 训练引擎：为 **Bonsai Q1_0** 提供专用 CPU 内核，支持 **PrismML 三元（Q2_0）Bonsai 的 `prism.hadamard.*` 权重旋转**，同时提供面向更多模型的 **Vulkan 加速、自动设备策略、无损压缩与 QLoRA 训练**。
 
-![Build](https://img.shields.io/badge/build-42-blue)
+![Build](https://img.shields.io/badge/build-45-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -431,12 +431,12 @@ WebUI 用右下角通知显示同样两条信息（中文界面为「正在压�
 引擎自带一套**原生 C++ 实现**的桌面工具，通过 **MCP** 协议暴露；不需要 Python，也不需要另起一个
 外部 MCP 服务进程（工具分发编进静态库 `mcp-win`，服务器 `--win-tools` 时在**进程内**注册）。
 
-| 入口           | 用法                                                                                     |
-| ------------ | -------------------------------------------------------------------------------------- |
-| 独立 stdio 服务器 | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe`（任何 MCP 客户端可接） |
-| 服务器内置        | `Lumina-Engine-server.exe ... --win-tools`，`GET /tools` 列出工具，模型直接调用                    |
-| HTTP MCP     | `--win-mcp`（**默认关**）才开 `POST /mcp`；WebUI 的 MCP 面板此时才出现「内置 Windows 工具」                  |
-| 对话 CLI       | `Lumina-Engine-cli.exe ... --mcp`（**默认关**）让 CLI 自己调用 `GET /tools` 里的工具                 |
+| 入口           | 用法                                                                     |
+| ------------ | ---------------------------------------------------------------------- |
+| 独立 stdio 服务器 | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe`（任何 MCP 客户端可接）             |
+| 服务器内置        | `Lumina-Engine-server.exe ... --win-tools`，`GET /tools` 列出工具，模型直接调用    |
+| HTTP MCP     | `--win-mcp`（**默认关**）才开 `POST /mcp`；WebUI 的 MCP 面板此时才出现「内置 Windows 工具」  |
+| 对话 CLI       | `Lumina-Engine-cli.exe ... --mcp`（**默认关**）让 CLI 自己调用 `GET /tools` 里的工具 |
 
 ```bat
 cd /d C:\Lumina-Engine\Lumina-Engine-Bin
@@ -458,10 +458,24 @@ curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
 ```
 
-工具（18 个）：`win_system_info`、`win_list_windows`、`win_focus_window`、`win_launch_app`、`win_screenshot`、
+工具（19 个，Build 44 新增 `win_calculate`）：`win_calculate`、`win_system_info`、`win_list_windows`、`win_focus_window`、`win_launch_app`、`win_screenshot`、
 `win_click`、`win_move`、`win_scroll`、`win_type_text`、`win_press_keys`、`win_clipboard_read`、
 `win_clipboard_write`、`win_shell`、`win_read_file`、`win_write_file`、`win_list_dir`、`win_list_processes`、`win_wait`。
 `/tools` 与 MCP `tools/list` 用**同一组名字**，同时读取两个通道也不会重复下发；独立 `Lumina-Engine-winmcp.exe` 用不带前缀的名字。
+
+**Build 44 新增计算工具**：`win_calculate`（内置 server / HTTP MCP）或 `calculate`（独立 winmcp）。
+参数是 `{"expression": "...", "angle_unit": "rad" | "deg"}`，`angle_unit` 可省略（默认弧度）。支持：
+基础四则与分数（精确有理数）、乘方/开方、对数、三角函数/反三角（角度制+弧度制切换）、
+`simplify` / `expand` / `factor` 代数运算、一元方程与线性/非线性方程组（`solve(eq, x)`、
+`solve(x+y=5, x-y=1, {x,y})`）。工具描述内含语法与示例（`^` 乘方、`*` 必需、`30deg` 显式角度等），
+并提示模型遇到数学题优先调用它。实测 `solve(x^2-5x+6=0)` → `x = 3；x = 2`，
+`sin(30)+cos(60)`（`angle_unit=deg`）→ `1`。
+
+**Build 45 计算精度设置**：同一工具新增两个可选参数。`result_form` 取 `both`（默认，精确式 + 小数近似）、
+`exact`（仅精确式，保留根号、`pi`、`e` 等）或 `decimal`（仅小数）；`decimal_places` 取 `-1`（默认）或
+`0`～`15` 表示固定小数位。例如 `sqrt(8)` 在 `exact` 下为 `sqrt(8)`、在 `both` 且 `decimal_places=3` 下为
+`sqrt(8) ≈ 2.828`、在 `decimal` 下为 `2.828`；`exp(1)` 在 `exact` 下为 `e`。参数也在 MCP schema 描述中，
+模型可按用户要求自行选择精度。
 
 安全默认值：关机 / 重启 / 系统设置 / 注册表 / 服务 / 账号类命令、以及 `%WINDIR%` 下的写入一律**拒绝**
 （需显式 `--win-tools-dangerous`）；`--no-win-tools-input` 关闭合成鼠标键盘，`--win-tools-dry-run`
@@ -684,6 +698,8 @@ Lumina-Engine/
 
 | Build  | 主要内容                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------:| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **45** | 计算精度设置：`calculate`/`win_calculate` 新增 `result_form`（`both` 精确式+近似、`exact` 仅精确式保留根号/π/e、`decimal` 仅小数）与 `decimal_places`（-1 默认或 0–15 固定小数位）；`exp(1)` 在精确式显示为 `e`；schema 与工具描述同步，Build 44→45                                                                                                                                                                                                                     |
+| **44** | 原生计算 MCP 工具：新增无第三方依赖的 C++ 数学引擎 `tools/mcp-win/math-engine.{h,cpp}`，`winmcp` 新增 `calculate`（内置 server / `/tools` 为 `win_calculate`），覆盖四则/分数/乘方/开方/对数/三角函数/角度制+弧度制、`simplify`/`expand`/`factor`、一元方程与方程组；工具描述写明语法示例并提示数学题优先调用；Build 43→44，交付二进制同步更新                                                                                                                                                              |
 | **42** | CLI 上下文提速 + Q4 预填充提速 + skill 目录自举：① `--skill` 启动时若 `~/.Lumina/skills` 不存在自动创建空目录；② CLI 每轮回复后在后台预填充 KV cache（`--preencode` 默认开，`--no-preencode` 关闭），实测下一轮 prompt 重算 118→19 token（2726→257 ms）；③ 层留在 CPU 时自动关闭集显 op-offload（显式 `--op-offload` 仍可覆盖），Q4_K_M 模型 prompt 处理 40→114 t/s（+185%，llama-bench pp128 57.9→111.7 t/s），生成速度不变（≈21.3 t/s）；④ `build_rs` 跳过 0 行节点、`get_rows_f32` 宽行多线程拷贝；Q6_K 行预取经真机 A/B 无收益已回退 |
 | **41** | 技能支持（Skills）：兼容 codex / claude / agents 技能目录与 Lumina 专有 `~/.Lumina/skills`，`--skill` 启动才加载（默认关）；模型先只拿 `name + description` 目录，调用 `skill` 工具后返回完整 `SKILL.md`（渐进式披露），同一对话内去重；CLI 新增 `/skills`，WebUI 工具设置页新增「技能」列表；新增 `GET /skills` 端点                                                                                                                                                                            |
 | **40** | 上下文自动压缩：上下文用到 95% 窗口时把较早对话浓缩成结构化摘要、保留最近 1/4 窗口原文，CLI 与 WebUI 都支持；完成后报告压缩 token 数与本对话压缩次数；CLI 也可 `/compact` 手动触发；摘要按窗口分块 map-reduce，原始历史不删除                                                                                                                                                                                                                                                                     |

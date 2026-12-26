@@ -4,7 +4,7 @@
 
 > A Windows x86-64 inference / compression / training engine built on llama.cpp b-10991: dedicated CPU kernels for **Bonsai Q1_0**, support for the **PrismML ternary (Q2_0) `prism.hadamard.*` weight rotation**, plus **Vulkan acceleration, automatic device policy, lossless compression, and QLoRA training** for a wider range of models.
 
-![Build](https://img.shields.io/badge/build-42-blue)
+![Build](https://img.shields.io/badge/build-45-blue)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b10991-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x86--64-lightgrey)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-orange)
@@ -64,15 +64,15 @@ Every weight in Bonsai-8B is 1-bit (`Q1_0`: 128 weights share one fp16 scale), s
 
 The upstream generic Q1_0 kernel converts to float every 32 weights and does not exploit the structure of binary weights. Lumina-Engine redesigns this path:
 
-| Optimization | Result (local i5-10400, single-channel 8 GB) |
-|---|---|
-| per-128 activation quantization + register-tiled GEMM | pp **+28.5% ~ +42.5%** |
-| Single-column GEMV (token generation) | tg **+12% ~ +14%** (12 threads) |
-| Binary lookup table Q1LUT (enabled by default) | tg **+30%**; pp512 **+26%**, pp2048 **+57%** |
-| 14 CPU microarchitecture variants | one prebuilt package picks the best kernel for almost any x86-64 CPU |
+| Optimization                                          | Result (local i5-10400, single-channel 8 GB)                         |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| per-128 activation quantization + register-tiled GEMM | pp **+28.5% ~ +42.5%**                                               |
+| Single-column GEMV (token generation)                 | tg **+12% ~ +14%** (12 threads)                                      |
+| Binary lookup table Q1LUT (enabled by default)        | tg **+30%**; pp512 **+26%**, pp2048 **+57%**                         |
+| 14 CPU microarchitecture variants                     | one prebuilt package picks the best kernel for almost any x86-64 CPU |
 
 > All numbers are **same-session A/B ratios**. The test machine uses single-channel memory, which caps absolute tg throughput; on dual-channel / higher-bandwidth platforms the gain gets closer to the kernel-level improvement.
->
+> 
 > The above focuses on the Q1_0 path. See [Optimization scope](#optimization-scope) for general improvements such as Vulkan, lossless compression, and QLoRA training.
 
 ---
@@ -97,24 +97,24 @@ The upstream generic Q1_0 kernel converts to float every 32 weights and does not
 
 Not every change is 1-bit-only: the Q1_0 kernels are strictly isolated, while the remaining optimizations apply to more models and quantization types.
 
-| Optimization | Scope |
-|---|---|
-| per-128 activations, tiled GEMM, single-column GEMV, Q1LUT | **Q1_0 only** (Bonsai family); non-Q1_0 paths are untouched |
-| Vulkan Q1_0 DP4A GEMV | **Q1_0 + discrete Vulkan GPU only** (disabled on integrated GPUs by default) |
-| 14 CPU variants, automatic device policy, Vulkan operator offload | **All models** (dense / MoE; policy selected automatically per model type) |
-| QLoRA training, checkpoints / resume, long-context memory optimization | **Q4_K / Q8_0 / Q1_0**, dense + MoE |
-| `.gguf.lumina` lossless compression | **GGUF files containing Q4_K / Q6_K / F32 tensors** (currently supported by the packer) |
-| Console tooling, one-command build, training ETA / thread tuning | All tools and training jobs |
+| Optimization                                                           | Scope                                                                                   |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| per-128 activations, tiled GEMM, single-column GEMV, Q1LUT             | **Q1_0 only** (Bonsai family); non-Q1_0 paths are untouched                             |
+| Vulkan Q1_0 DP4A GEMV                                                  | **Q1_0 + discrete Vulkan GPU only** (disabled on integrated GPUs by default)            |
+| 14 CPU variants, automatic device policy, Vulkan operator offload      | **All models** (dense / MoE; policy selected automatically per model type)              |
+| QLoRA training, checkpoints / resume, long-context memory optimization | **Q4_K / Q8_0 / Q1_0**, dense + MoE                                                     |
+| `.gguf.lumina` lossless compression                                    | **GGUF files containing Q4_K / Q6_K / F32 tensors** (currently supported by the packer) |
+| Console tooling, one-command build, training ETA / thread tuning       | All tools and training jobs                                                             |
 
 ### Measured gains on other models
 
-| Scenario | Result |
-|---|---|
-| Qwen3-0.6B-Q8_0 + Intel iGPU operator offload (`-ngl 0`) | pp512 **~2.4×** (420 vs 207 t/s), tg unchanged |
-| phi-3-mini Q4_K_M + iGPU operator offload | pp256 **~1.6×** (76 vs 48 t/s) |
-| Qwen3-0.6B automatic device policy | PPL 23.7397 vs 23.7639 pure CPU, **~1.9×** faster |
-| QLoRA on quantized models | SmallThinker MoE loss **1.93 → 1.44**; Qwen2.5-0.5B **2.55 → 1.99** |
-| Long-context training (8 GB machine) | `-c 8192`: private memory **~3.5 GiB**, no swapping; `-c 32768`: measured **~4.0 GiB** (~0.9 GiB free physical RAM, slow KV replay on `--resume`) |
+| Scenario                                                 | Result                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Qwen3-0.6B-Q8_0 + Intel iGPU operator offload (`-ngl 0`) | pp512 **~2.4×** (420 vs 207 t/s), tg unchanged                                                                                                    |
+| phi-3-mini Q4_K_M + iGPU operator offload                | pp256 **~1.6×** (76 vs 48 t/s)                                                                                                                    |
+| Qwen3-0.6B automatic device policy                       | PPL 23.7397 vs 23.7639 pure CPU, **~1.9×** faster                                                                                                 |
+| QLoRA on quantized models                                | SmallThinker MoE loss **1.93 → 1.44**; Qwen2.5-0.5B **2.55 → 1.99**                                                                               |
+| Long-context training (8 GB machine)                     | `-c 8192`: private memory **~3.5 GiB**, no swapping; `-c 32768`: measured **~4.0 GiB** (~0.9 GiB free physical RAM, slow KV replay on `--resume`) |
 
 > General-optimization data comes from an i5-12500H / Intel Iris Xe (Vulkan) machine; Q1_0 data comes from an i5-10400. None of these capabilities depend on Q1_0, and the Q1_0-specific kernels still only affect the Q1_0 + AVX2 path.
 
@@ -124,13 +124,13 @@ Not every change is 1-bit-only: the Q1_0 kernels are strictly isolated, while th
 
 ### Prerequisites
 
-| Item | Requirement |
-|---|---|
-| OS | Windows 10 / 11 x86-64 |
-| CPU | SSE4.2 required; **AVX2 recommended** (Haswell 2013+ / Zen+). VNNI / AVX-512 is faster |
-| RAM | ≥ 8 GB recommended for 8B models; 4 GB is enough for 1.7B |
-| Model | **Bonsai-8B GGUF (Q1_0)**, ~1.07 GiB. Download it yourself from [PrismML](https://prismml.com); it is not bundled. **Ternary-Bonsai-2-2B (`qwen35` + `Q2_0` + `prism.hadamard.*`) and its mmproj also load directly** (see [PrismML ternary models](#prismml-ternary-q2_0-models)); other Q4_K / Q8_0 GGUF files too |
-| Runtime | Inference needs **no Python / Node / CUDA**; the prebuilt package ships every DLL. The compression scripts require Python 3 |
+| Item    | Requirement                                                                                                                                                                                                                                                                                                          |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OS      | Windows 10 / 11 x86-64                                                                                                                                                                                                                                                                                               |
+| CPU     | SSE4.2 required; **AVX2 recommended** (Haswell 2013+ / Zen+). VNNI / AVX-512 is faster                                                                                                                                                                                                                               |
+| RAM     | ≥ 8 GB recommended for 8B models; 4 GB is enough for 1.7B                                                                                                                                                                                                                                                            |
+| Model   | **Bonsai-8B GGUF (Q1_0)**, ~1.07 GiB. Download it yourself from [PrismML](https://prismml.com); it is not bundled. **Ternary-Bonsai-2-2B (`qwen35` + `Q2_0` + `prism.hadamard.*`) and its mmproj also load directly** (see [PrismML ternary models](#prismml-ternary-q2_0-models)); other Q4_K / Q8_0 GGUF files too |
+| Runtime | Inference needs **no Python / Node / CUDA**; the prebuilt package ships every DLL. The compression scripts require Python 3                                                                                                                                                                                          |
 
 ### Option 1: use the prebuilt binaries (recommended)
 
@@ -311,13 +311,13 @@ Those weights are stored *rotated* (`W' = W · R`, `R` = block-512 normalized Sy
 with explicit ±1 signs), so inference has to rotate each activation back into the weight basis before the
 matmul. The engine reads everything from the GGUF metadata:
 
-| Metadata | Purpose |
-|---|---|
-| `prism.hadamard.block_size` | rotation block size (512 in this model) |
-| `prism.hadamard.sign_widths` / `sign_values` | one ±1 vector per input width (`2048` / `6144`, 8192 values) |
-| `prism.hadamard.weight_names` | quantized weights whose **input** must be rotated (150 of them) |
-| `prism.hadamard.inverse_weight_names` | weights that go through a lookup (`token_embd.weight`) → **inverse** transform after the lookup |
-| `prism.hadamard.tied_output` | the head shares the embedding tensor → **forward** transform before the head |
+| Metadata                                     | Purpose                                                                                         |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `prism.hadamard.block_size`                  | rotation block size (512 in this model)                                                         |
+| `prism.hadamard.sign_widths` / `sign_values` | one ±1 vector per input width (`2048` / `6144`, 8192 values)                                    |
+| `prism.hadamard.weight_names`                | quantized weights whose **input** must be rotated (150 of them)                                 |
+| `prism.hadamard.inverse_weight_names`        | weights that go through a lookup (`token_embd.weight`) → **inverse** transform after the lookup |
+| `prism.hadamard.tied_output`                 | the head shares the embedding tensor → **forward** transform before the head                    |
 
 The rotation reuses the engine's FWHT fast path (`GGML_HINT_SRC0_IS_HADAMARD`): `O(n log n)` per row on
 CPU / Vulkan / CUDA / Metal / SYCL, and a plain (slower) matrix product on backends without the hint.
@@ -325,12 +325,12 @@ CPU / Vulkan / CUDA / Metal / SYCL, and a plain (slower) matrix product on backe
 
 Measured here (i5-10400 / 8 GB, pure CPU `-t 6`, `wiki/Background.en.md`, `-c 512 --chunks 2`):
 
-| Configuration | PPL |
-|---|---|
-| This implementation (`hd` + `embd=inv` + `out=fwd`; CPU == `-ngl -1` Vulkan) | **19.11** |
-| Token-by-token (`-b 1 -ub 1`, `-c 256`) | **13.11** |
-| Signs and Hadamard swapped (`LUMINA_PRISM_ORDER=dh`) | 1,801,563 |
-| Wrong embedding / head direction | 29,055 – 1,236,995 |
+| Configuration                                                                | PPL                |
+| ---------------------------------------------------------------------------- | ------------------ |
+| This implementation (`hd` + `embd=inv` + `out=fwd`; CPU == `-ngl -1` Vulkan) | **19.11**          |
+| Token-by-token (`-b 1 -ub 1`, `-c 256`)                                      | **13.11**          |
+| Signs and Hadamard swapped (`LUMINA_PRISM_ORDER=dh`)                         | 1,801,563          |
+| Wrong embedding / head direction                                             | 29,055 – 1,236,995 |
 
 Generation side (`-ub 1 / 2 / 4 / 512` give identical results):
 
@@ -355,19 +355,19 @@ See `HANDOFF.md` § Build 33 for the full A/B matrix and the two pitfalls hit on
 
 Build 39 relaxes the native Qwen3.5 XML tool-call grammar to what models actually emit:
 
-| Before (required) | Since Build 39 (optional) |
-| --- | --- |
-| `<tool_call>
-` | newline/blank space after `<tool_call>` |
-| `<function=name>
-` | newline/blank space after `>` |
-| `<parameter=k>
-v
-</parameter>
-` | whitespace around the parameter tags (`<parameter=k>v</parameter>` parses too, and no newline leaks into the value) |
-| `</function>
-` | newline/blank space after `</function>` |
-| multiple calls only with `parallel_tool_calls=true` | a burst of `<tool_call>` blocks is always parsed in full (clients run them in order) |
+| Before (required)                                   | Since Build 39 (optional)                                                                                           |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `<tool_call>                                        |                                                                                                                     |
+| `                                                   | newline/blank space after `<tool_call>`                                                                             |
+| `<function=name>                                    |                                                                                                                     |
+| `                                                   | newline/blank space after `>`                                                                                       |
+| `<parameter=k>                                      |                                                                                                                     |
+| v                                                   |                                                                                                                     |
+| </parameter>                                        |                                                                                                                     |
+| `                                                   | whitespace around the parameter tags (`<parameter=k>v</parameter>` parses too, and no newline leaks into the value) |
+| `</function>                                        |                                                                                                                     |
+| `                                                   | newline/blank space after `</function>`                                                                             |
+| multiple calls only with `parallel_tool_calls=true` | a burst of `<tool_call>` blocks is always parsed in full (clients run them in order)                                |
 
 A `<tool_call>` inside `<think>` (thinking mode) ends the reasoning there and still yields `tool_calls`.
 Verification: `bench/test_tool_parse.py` (server with `--jinja`; thinking on/off, single call, parallel,
@@ -379,14 +379,14 @@ Verification: `bench/test_tool_parse.py` (server with `--jinja`; thinking on/off
 
 Compatible with the codex / claude / agents skill directories. Skills are only loaded when the server is started with `--skill` (off by default); both the CLI and the server (WebUI) support them.
 
-| Item | Behaviour |
-|---|---|
-| Scanned directories | Project level: `<cwd>/.agents/skills`, `.codex/skills`, `.claude/skills`, `.dsh/skills`, `.cursor/skills`, `.github/skills`, `.gemini/skills`, `.opencode/skills`, `.cline/skills`, `.kiro/skills`, `.junie/skills`, `.devin/skills`, `.windsurf/skills`, `.copilot/skills`; user level: `~/.Lumina/skills` (Lumina-specific, highest user priority) plus `~/.agents/skills`, `~/.codex/skills`, `~/.claude/skills`, `~/.cursor/skills` and friends |
-| Layout | `<name>/SKILL.md` with an optional YAML front matter (`name`, `description`), or a flat `<name>.md`; a project-level skill overrides a user-level one with the same name |
-| Progressive disclosure | The model only sees each skill's `name` + `description` (inside the `skill` tool definition) until it calls `skill(name=...)`; the complete `SKILL.md` is then returned as the tool result |
-| De-duplication | Loading the same skill twice in one conversation returns the body once; later calls tell the model to follow the already loaded instructions |
-| Inspect / debug | CLI: `/skills` lists the loaded skills; WebUI: Settings -> Chat -> Tools shows a localized "Skills" list |
-| Endpoints | `GET /skills` returns the catalog (403 when `--skill` is off); `GET /tools` lists the `skill` tool; `POST /tools` executes it |
+| Item                   | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scanned directories    | Project level: `<cwd>/.agents/skills`, `.codex/skills`, `.claude/skills`, `.dsh/skills`, `.cursor/skills`, `.github/skills`, `.gemini/skills`, `.opencode/skills`, `.cline/skills`, `.kiro/skills`, `.junie/skills`, `.devin/skills`, `.windsurf/skills`, `.copilot/skills`; user level: `~/.Lumina/skills` (Lumina-specific, highest user priority) plus `~/.agents/skills`, `~/.codex/skills`, `~/.claude/skills`, `~/.cursor/skills` and friends |
+| Layout                 | `<name>/SKILL.md` with an optional YAML front matter (`name`, `description`), or a flat `<name>.md`; a project-level skill overrides a user-level one with the same name                                                                                                                                                                                                                                                                            |
+| Progressive disclosure | The model only sees each skill's `name` + `description` (inside the `skill` tool definition) until it calls `skill(name=...)`; the complete `SKILL.md` is then returned as the tool result                                                                                                                                                                                                                                                          |
+| De-duplication         | Loading the same skill twice in one conversation returns the body once; later calls tell the model to follow the already loaded instructions                                                                                                                                                                                                                                                                                                        |
+| Inspect / debug        | CLI: `/skills` lists the loaded skills; WebUI: Settings -> Chat -> Tools shows a localized "Skills" list                                                                                                                                                                                                                                                                                                                                            |
+| Endpoints              | `GET /skills` returns the catalog (403 when `--skill` is off); `GET /tools` lists the `skill` tool; `POST /tools` executes it                                                                                                                                                                                                                                                                                                                       |
 
 ```bat
 REM CLI (spawns its own server with the same params)
@@ -405,15 +405,15 @@ desktop tools; with `--skill` disabled neither the `skill` tool nor `/skills` ex
 
 Long conversations no longer hit the context ceiling. After every generation, the CLI and the WebUI read the server `timings`:
 
-| Item | Behaviour |
-|---|---|
-| Trigger | `prompt_n + cache_n + predicted_n >= 95% × n_ctx`, where `n_ctx` comes from `/props` (the window of one slot) |
-| Status | `Compressing context...` while it runs; on completion, the number of tokens saved and how many times this conversation has been compacted |
-| Method | The older messages are summarized by the model itself into a structured summary (goal, constraints, decisions and reasons, file paths, commands, identifiers, tool results, errors, current state, open questions); the last quarter of the window (256-20000 tokens) is kept verbatim |
-| Long histories | Summarization runs as a map-reduce over window-sized chunks; chunk size and `max_tokens` scale with `n_ctx` so the summarization request itself cannot overflow |
-| Original history | Never deleted: the CLI keeps chatting normally and the WebUI keeps every message; only what is sent to the model gets shorter (the same design as Pi compaction) |
-| Manual | `/compact` in the CLI; the WebUI is fully automatic |
-| Overflow fallback | If a request still fails with `exceed_context_size_error` (e.g. right after a huge paste), the CLI compacts and retries it once |
+| Item              | Behaviour                                                                                                                                                                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trigger           | `prompt_n + cache_n + predicted_n >= 95% × n_ctx`, where `n_ctx` comes from `/props` (the window of one slot)                                                                                                                                                                          |
+| Status            | `Compressing context...` while it runs; on completion, the number of tokens saved and how many times this conversation has been compacted                                                                                                                                              |
+| Method            | The older messages are summarized by the model itself into a structured summary (goal, constraints, decisions and reasons, file paths, commands, identifiers, tool results, errors, current state, open questions); the last quarter of the window (256-20000 tokens) is kept verbatim |
+| Long histories    | Summarization runs as a map-reduce over window-sized chunks; chunk size and `max_tokens` scale with `n_ctx` so the summarization request itself cannot overflow                                                                                                                        |
+| Original history  | Never deleted: the CLI keeps chatting normally and the WebUI keeps every message; only what is sent to the model gets shorter (the same design as Pi compaction)                                                                                                                       |
+| Manual            | `/compact` in the CLI; the WebUI is fully automatic                                                                                                                                                                                                                                    |
+| Overflow fallback | If a request still fails with `exceed_context_size_error` (e.g. right after a huge paste), the CLI compacts and retries it once                                                                                                                                                        |
 
 CLI output:
 
@@ -436,12 +436,12 @@ The engine ships a set of desktop automation tools implemented **natively in C++
 **MCP**. There is no Python and no external MCP server process: the dispatch lives in the static
 `mcp-win` library and `--win-tools` registers the tools **inside** the server process.
 
-| Entry point | How to use |
-| --- | --- |
-| Standalone stdio server | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe` (any MCP client can attach) |
-| Embedded in the server | `Lumina-Engine-server.exe ... --win-tools`; `GET /tools` lists the tools, the model calls them |
-| MCP over HTTP | `--win-mcp` (**default off**) exposes `POST /mcp`; only then the WebUI MCP panel shows "Built-in Windows tools" |
-| Chat CLI | `Lumina-Engine-cli.exe ... --mcp` (**default off**) lets the CLI call the tools listed by `GET /tools` itself |
+| Entry point             | How to use                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Standalone stdio server | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe` (any MCP client can attach)                                        |
+| Embedded in the server  | `Lumina-Engine-server.exe ... --win-tools`; `GET /tools` lists the tools, the model calls them                  |
+| MCP over HTTP           | `--win-mcp` (**default off**) exposes `POST /mcp`; only then the WebUI MCP panel shows "Built-in Windows tools" |
+| Chat CLI                | `Lumina-Engine-cli.exe ... --mcp` (**default off**) lets the CLI call the tools listed by `GET /tools` itself   |
 
 ```bat
 cd /d C:\Lumina-Engine\Lumina-Engine-Bin
@@ -463,12 +463,26 @@ curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
 ```
 
-18 tools: `win_system_info`, `win_list_windows`, `win_focus_window`, `win_launch_app`, `win_screenshot`,
+19 tools (Build 44 adds `win_calculate`): `win_calculate`, `win_system_info`, `win_list_windows`, `win_focus_window`, `win_launch_app`, `win_screenshot`,
 `win_click`, `win_move`, `win_scroll`, `win_type_text`, `win_press_keys`, `win_clipboard_read`,
 `win_clipboard_write`, `win_shell`, `win_read_file`, `win_write_file`, `win_list_dir`,
 `win_list_processes`, `win_wait`. `/tools` and MCP `tools/list` use the **same names**, so a client that
 reads both still sees each tool once; the standalone `Lumina-Engine-winmcp.exe` uses the names without
 the prefix.
+
+**Build 44 calculator**: `win_calculate` in the built-in server / HTTP MCP, or `calculate` on the
+standalone winmcp. Arguments are `{"expression": "...", "angle_unit": "rad" | "deg"}` (`angle_unit`
+defaults to `rad`). It covers arithmetic with exact fractions, powers and roots, logarithms, trig and
+inverse trig in degrees or radians, `simplify` / `expand` / `factor`, single equations and systems
+such as `solve(x+y=5, x-y=1, {x,y})`. The tool description carries syntax and examples and tells the
+model to call it for math instead of doing mental arithmetic.
+
+**Build 45 precision controls**: the same tool adds two optional arguments. `result_form` is `both`
+(default: exact form plus decimal approximation), `exact` (exact form only, keeping radicals, `pi`,
+`e`, etc.) or `decimal` (decimal only). `decimal_places` is `-1` (default) or `0`-`15` for a fixed
+number of decimal places. For example, `sqrt(8)` is `sqrt(8)` in `exact` mode, `sqrt(8) ≈ 2.828` with
+`both` and `decimal_places=3`, and `2.828` in `decimal` mode; `exp(1)` is `e` in `exact` mode.
+Both parameters are described in the MCP schema so the model can pick the requested precision.
 
 Safe defaults: power state, system settings, registry, service and account changes, plus writes under
 `%WINDIR%`, are **refused** unless `--win-tools-dangerous` is given; `--no-win-tools-input` disables
@@ -486,43 +500,43 @@ records every call. An end-to-end test lives in `bench/test_mcp_win.py`.
 
 ### Prompt processing (pp, 6 threads)
 
-| Test | Generic path | Optimized | Gain |
-|------|-------------:|----------:|-----:|
-| pp32  | 13.18 | **18.78** | **+42.5%** |
-| pp64  | 13.14 | **18.46** | **+40.5%** |
-| pp128 | 13.11 | **17.94** | **+36.8%** |
-| pp256 | 12.98 | **17.31** | **+33.4%** |
-| pp512 | 12.83 | **16.49** | **+28.5%** |
+| Test  | Generic path | Optimized | Gain       |
+| ----- | ------------:| ---------:| ----------:|
+| pp32  | 13.18        | **18.78** | **+42.5%** |
+| pp64  | 13.14        | **18.46** | **+40.5%** |
+| pp128 | 13.11        | **17.94** | **+36.8%** |
+| pp256 | 12.98        | **17.31** | **+33.4%** |
+| pp512 | 12.83        | **16.49** | **+28.5%** |
 
 > Generic path = `GGML_NO_Q1_TILE=1` (still includes `vpsignb` and VNNI).
 
 ### Token generation (tg, 12 threads, interleaved A/B)
 
-| Test | Old | New (single-column GEMV) | Gain |
-|------|----:|-------------------------:|-----:|
-| tg32  | 11.27 | **12.67** | **+12.4%** |
-| tg64  | 11.22 | **12.83** | **+14.3%** |
-| tg128 | 11.17 | **12.69** | **+13.6%** |
+| Test  | Old   | New (single-column GEMV) | Gain       |
+| ----- | -----:| ------------------------:| ----------:|
+| tg32  | 11.27 | **12.67**                | **+12.4%** |
+| tg64  | 11.22 | **12.83**                | **+14.3%** |
+| tg128 | 11.17 | **12.69**                | **+13.6%** |
 
 ### Binary lookup Q1LUT (local AVX2, no VNNI, controlled A/B)
 
-| Scenario | Packed kernel | Q1LUT | Gain |
-|----------|--------------:|------:|-----:|
-| tg (`-p 64 -n 128 -t 6`) | 9.70 / 9.99 | **13.04 / 13.01** | **~+30%** (at the single-channel bandwidth ceiling) |
-| pp512 | ~15.8 | **~19.9** | **+26%** |
-| pp1024 | 19.68 | **24.82** | **+26%** |
-| pp2048 | 14.58 | **22.86** | **+57%** |
+| Scenario                 | Packed kernel | Q1LUT             | Gain                                                |
+| ------------------------ | -------------:| -----------------:| ---------------------------------------------------:|
+| tg (`-p 64 -n 128 -t 6`) | 9.70 / 9.99   | **13.04 / 13.01** | **~+30%** (at the single-channel bandwidth ceiling) |
+| pp512                    | ~15.8         | **~19.9**         | **+26%**                                            |
+| pp1024                   | 19.68         | **24.82**         | **+26%**                                            |
+| pp2048                   | 14.58         | **22.86**         | **+57%**                                            |
 
 Default policy: **tg uses the lookup path; pp uses it when `ne11 >= 8` and the tiled GEMM for `2..7`**. The cost is about 0.7 s to build the table on first use and ~0.95 GiB of extra memory.
 
 ### Correctness
 
-| Check | Result |
-|-------|--------|
-| `test-backend-ops` Q1_0 MUL_MAT | **47 / 47 pass** |
-| Perplexity (Bonsai whitepaper corpus, 4 chunks, c=512) | Q1LUT **5.7049** / tiled path **5.7173** (generic 5.7160) |
-| Greedy decoding | Matches the generic path (only float summation order differs, ~1e-6) |
-| Sampling parameters | `--temp / --top-k / --top-p / --seed` work normally |
+| Check                                                  | Result                                                               |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `test-backend-ops` Q1_0 MUL_MAT                        | **47 / 47 pass**                                                     |
+| Perplexity (Bonsai whitepaper corpus, 4 chunks, c=512) | Q1LUT **5.7049** / tiled path **5.7173** (generic 5.7160)            |
+| Greedy decoding                                        | Matches the generic path (only float summation order differs, ~1e-6) |
+| Sampling parameters                                    | `--temp / --top-k / --top-p / --seed` work normally                  |
 
 Recommended sampling parameters (same as the model publisher): `temperature 0.5–0.7`, `top-k 20–40`, `top-p 0.85–0.95`, `repetition penalty 1.0`.
 
@@ -534,13 +548,13 @@ Full data, methodology, and reproduction commands: [wiki/Benchmarks.en.md](wiki/
 
 One prebuilt package decides between CPU and GPU automatically; an explicit `-ngl` always wins.
 
-| Machine / model | Automatic policy |
-|---|---|
-| No GPU | Pure CPU |
-| Integrated GPU + dense model | Layers stay on CPU + Vulkan operator offload (pp ~2.4×) |
-| Integrated GPU + **MoE model** | Pure CPU (operator offload makes MoE ~30% slower) |
-| Discrete GPU | Full-layer offload according to VRAM |
-| **Q1_0 + discrete GPU with DP4A** | Automatic offload with Vulkan Q1_0 GEMV enabled |
+| Machine / model                   | Automatic policy                                        |
+| --------------------------------- | ------------------------------------------------------- |
+| No GPU                            | Pure CPU                                                |
+| Integrated GPU + dense model      | Layers stay on CPU + Vulkan operator offload (pp ~2.4×) |
+| Integrated GPU + **MoE model**    | Pure CPU (operator offload makes MoE ~30% slower)       |
+| Discrete GPU                      | Full-layer offload according to VRAM                    |
+| **Q1_0 + discrete GPU with DP4A** | Automatic offload with Vulkan Q1_0 GEMV enabled         |
 
 The Vulkan Q1_0 DP4A GEMV measures **3.7× (Bonsai-1.7B) / 7.1× (Bonsai-8B)** tg versus native Vulkan GEMV, and the author verified correct output on a discrete Turing GPU. The kernel produces incorrect end-to-end output on Intel UMA integrated GPUs, so it is **disabled on integrated GPUs by default**. Manual switch: `LUMINA_Q1_VK_GEMV=0/1`.
 
@@ -590,27 +604,27 @@ Build trees, artifact layout, and troubleshooting: [wiki/Building.en.md](wiki/Bu
 
 ## Environment variables
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `GGML_NO_Q1_TILE=1` | off | Disable tiled / GEMV / lookup paths and fall back to the generic Q1_0 kernel (A/B or troubleshooting) |
-| `GGML_NO_Q1_GEMV=1` | off | Disable only the tg single-column GEMV |
-| `GGML_Q1_GEMV_ROWS=1\|2\|4` | `1` | Row-group size for single-column GEMV |
-| `GGML_Q1_LUT=0` | on | Disable the entire binary lookup path; saves ~0.95 GiB of memory |
-| `GGML_Q1_LUT_PP=0` | on | Disable pp lookup only (pp falls back to the 2×4 tiled GEMM) |
-| `GGML_Q1_LUT_KB=N` | `0` | Lookup K-block size (0 = whole table, fastest measured; >0 is experimental) |
-| `GGML_Q1_LUT_DEBUG=1` | off | Print lookup-cache allocation / fill information |
-| `LUMINA_Q1_VK_GEMV=0\|1` | auto | Vulkan Q1_0 DP4A GEMV: force off / on (default: on for discrete GPUs, off for integrated GPUs) |
-| `LUMINA_Q1_VK_CACHE_MB=N` | `2048` | Vulkan Q1_0 weight-repack cache limit (MB, `0` = unlimited) |
-| `LUMINA_Q1_VK_INT8=1` | off | Experimental int8 prefill path |
-| `LUMINA_TRAIN_ALLOW_GPU=1` | off | Allow training on GPU (experimental, not recommended) |
-| `LUMINA_OP_PROF=1` | off | Print training operator time profile |
-| `LUMINA_PRISM_DISABLE=1` | off | Disable the `prism.hadamard.*` weight rotation (reproduces the pre-Build-33 garbage output; debugging) |
-| `LUMINA_PRISM_ORDER=hd\|dh` | `hd` | Rotation order: `H(diag(s)·x)` (default, measured correct) / `diag(s)·H(x)` |
-| `LUMINA_PRISM_EMBD=inv\|fwd\|none` | `inv` | Transform applied to the token-embedding lookup output |
-| `LUMINA_PRISM_OUT=fwd\|inv\|none` | `fwd` | Transform applied before the tied output head |
-| `LUMINA_PRISM_NO_FWHT=1` | off | Skip the FWHT fast path and use a real `512x512` matmul (debugging / A-B) |
-| `LUMINA_PRISM_DEBUG=1` | off | Print rotation bookkeeping (rotated weights + shapes, constant refills), needs `-v` |
-| `LUMINA_NO_FUSED_GDN=1` | off | Disable the fused gated delta net (fall back to the chunked / autoregressive graph) |
+| Variable                           | Default | Purpose                                                                                                |
+| ---------------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `GGML_NO_Q1_TILE=1`                | off     | Disable tiled / GEMV / lookup paths and fall back to the generic Q1_0 kernel (A/B or troubleshooting)  |
+| `GGML_NO_Q1_GEMV=1`                | off     | Disable only the tg single-column GEMV                                                                 |
+| `GGML_Q1_GEMV_ROWS=1\|2\|4`        | `1`     | Row-group size for single-column GEMV                                                                  |
+| `GGML_Q1_LUT=0`                    | on      | Disable the entire binary lookup path; saves ~0.95 GiB of memory                                       |
+| `GGML_Q1_LUT_PP=0`                 | on      | Disable pp lookup only (pp falls back to the 2×4 tiled GEMM)                                           |
+| `GGML_Q1_LUT_KB=N`                 | `0`     | Lookup K-block size (0 = whole table, fastest measured; >0 is experimental)                            |
+| `GGML_Q1_LUT_DEBUG=1`              | off     | Print lookup-cache allocation / fill information                                                       |
+| `LUMINA_Q1_VK_GEMV=0\|1`           | auto    | Vulkan Q1_0 DP4A GEMV: force off / on (default: on for discrete GPUs, off for integrated GPUs)         |
+| `LUMINA_Q1_VK_CACHE_MB=N`          | `2048`  | Vulkan Q1_0 weight-repack cache limit (MB, `0` = unlimited)                                            |
+| `LUMINA_Q1_VK_INT8=1`              | off     | Experimental int8 prefill path                                                                         |
+| `LUMINA_TRAIN_ALLOW_GPU=1`         | off     | Allow training on GPU (experimental, not recommended)                                                  |
+| `LUMINA_OP_PROF=1`                 | off     | Print training operator time profile                                                                   |
+| `LUMINA_PRISM_DISABLE=1`           | off     | Disable the `prism.hadamard.*` weight rotation (reproduces the pre-Build-33 garbage output; debugging) |
+| `LUMINA_PRISM_ORDER=hd\|dh`        | `hd`    | Rotation order: `H(diag(s)·x)` (default, measured correct) / `diag(s)·H(x)`                            |
+| `LUMINA_PRISM_EMBD=inv\|fwd\|none` | `inv`   | Transform applied to the token-embedding lookup output                                                 |
+| `LUMINA_PRISM_OUT=fwd\|inv\|none`  | `fwd`   | Transform applied before the tied output head                                                          |
+| `LUMINA_PRISM_NO_FWHT=1`           | off     | Skip the FWHT fast path and use a real `512x512` matmul (debugging / A-B)                              |
+| `LUMINA_PRISM_DEBUG=1`             | off     | Print rotation bookkeeping (rotated weights + shapes, constant refills), needs `-v`                    |
+| `LUMINA_NO_FUSED_GDN=1`            | off     | Disable the fused gated delta net (fall back to the chunked / autoregressive graph)                    |
 
 ---
 
@@ -689,33 +703,35 @@ No. The Q1_0-specific kernels only affect 1-bit models; the 14 CPU variants, Vul
 
 ## Changelog
 
-| Build | Highlights |
-|------:|------------|
+| Build  | Highlights                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------:| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **45** | Calculation precision: `calculate` / `win_calculate` gain `result_form` (`both` exact + approximation, `exact` exact only keeping radicals/pi/e, `decimal` decimal only) and `decimal_places` (-1 default or 0-15 fixed decimal places); `exp(1)` is shown as `e` in exact mode; schema and tool description updated; Build 44 -> 45                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **44** | Native calculator MCP tool: new dependency-free C++ math engine `tools/mcp-win/math-engine.{h,cpp}` adds `calculate` to `winmcp` (`win_calculate` in the built-in server / `/tools`), covering arithmetic/fractions/powers/roots/logs/trig with degrees and radians, `simplify`/`expand`/`factor`, single equations and systems; the tool description carries syntax examples and tells the model to call it first for math; Build 43 -> 44, shipped binaries updated                                                                                                                                                                                                                                                                                  |
 | **42** | CLI context speed-up + Q4 prefill speed-up + skill directory bootstrap: (1) `--skill` creates an empty `~/.Lumina/skills` when missing; (2) after every CLI reply a background thread pre-fills the KV cache (`--preencode`, on by default; disable with `--no-preencode`), next-turn prompt reprocessing 118 -> 19 tokens (2726 -> 257 ms); (3) when layers stay on CPU, GPU op-offload is disabled automatically (explicit `--op-offload` still wins): Q4_K_M prompt processing 40 -> 114 t/s (+185%, llama-bench pp128 57.9 -> 111.7 t/s), generation unchanged (~21.3 t/s); (4) `build_rs` skips empty 0-row nodes and `get_rows_f32` copies wide rows across threads; a Q6_K row-prefetch experiment showed no multi-thread gain and was reverted |
-| **41** | Agent skills: compatible with the codex / claude / agents skill directories and the Lumina-specific `~/.Lumina/skills`, loaded only with `--skill` (off by default); the model sees only the `name + description` catalog and gets the full `SKILL.md` when it calls the `skill` tool (progressive disclosure), with per-conversation de-duplication; new `/skills` CLI command, a localized Skills list in the WebUI tool settings, and a `GET /skills` endpoint |
-| **40** | Automatic context compaction: at 95% of the context window the older conversation is condensed into a structured summary while the last quarter of the window is kept verbatim, in both the CLI and the WebUI; the number of tokens saved and the per-conversation compaction count are shown; `/compact` forces it manually; summarization is a window-sized map-reduce and the original history is never deleted |
-| **39** | Qwen3.5 tool-call parsing hardened: whitespace around `</parameter>` / `<function=…>` / `<tool_call>` is optional (compact XML parses, and no newline leaks into the value); a burst of `<tool_call>` blocks is parsed even with `parallel_tool_calls=false`; a call inside `<think>` cuts the reasoning correctly. Build side: the icon `.res` is compiled once and shared by every exe (no more `cmake -E cmake_llvm_rc`) |
-| 37 | Native C++ desktop MCP tools: 18 Win32/GDI+ tools (screenshot, windows, mouse, keyboard, clipboard, shell, files, processes), no Python and no child process - `Lumina-Engine-winmcp.exe` (stdio), `--win-tools` (registered in-process), `--win-mcp` (MCP endpoint, default off) and `Lumina-Engine-cli --mcp` (CLI tool loop, default off) share one implementation; `/tools` and MCP use the same tool names so nothing is sent twice; dangerous operations are refused by default |
-| **36** | WebUI i18n: automatic zh/en based on the system language (128 settings strings, sidebar, tabs); `?v=` on the favicon links to bust the cache; sidebar logo enlarged to 1.75rem |
-| 35 | Branding: every exe embeds the new icon, all WebUI logos/favicons/PWA icons use `logo/9.png` (cut out, watermark removed); page title `Lumina 引擎`, Chinese UI; the WebUI is now built into the server |
-| 34 | Trainer renders the whole conversation: chats starting with `system` (system prompt / tool list) or containing `<tool_response>` are now trainable — the template used to drop them with `No user query found in messages`; numerics on older data are bit-identical |
-| 33 | Support for the **PrismML `prism.hadamard.*` weight rotation** (Ternary-Bonsai-2-2B-Q2_0 / `qwen35`): every rotated quantized weight gets its activation rotated with a block-512 normalized Sylvester–Hadamard plus explicit ±1 signs, the token-embedding lookup is un-rotated, the tied output head is rotated; reuses the existing FWHT fast path, zero impact on other models; mmproj (`qwen3vl_merger`) works |
-| 32 | Removed the misleading `tok/s` field from the training progress line (a cumulative average that also counted fully masked prompt micro-batches and the initial disk reads; it drifted 14→26 within one run); verified Build 30/31/32 train **bit-identically** (same adapter SHA-256) |
-| 31 | Faster CPU decoding: software prefetch in the repacked Q4_K GEMV kernel, **+13%** single-token generation on CPU (bit-identical output); added a reproducible kernel-level A/B benchmark (`tests/bench-cpu-kern.cpp`) |
-| 30 | CLI multi-turn fix: empty replies are no longer stored in the chat history (root cause of MoE models answering `None` from the 2nd turn on); exit on stdin EOF instead of spinning; `[End thinking]` is now closed every turn |
-| 29 | Located the broken `--mask-history` training path (use `--no-mask-history`); loss/accuracy normalisation made explicit |
-| 28 | Long-context training feasibility confirmed; clarified the loss reporting (cumulative average) |
-| 27 | Dataset is now streamed to disk while parsing (O(1) load RAM); progress bar gained `tok/s` (removed again in 32) |
-| 26 | Fixed the training gradient accumulators never being cleared (key correctness bug) |
-| 25 | Qwen3.5 (qwen35 hybrid linear attention) QLoRA training support |
-| **24** | Unified startup banner across all console tools (ASCII logo + build number + project links) |
-| 23 | Training uses all logical cores by default, ~**1.3×** faster with bit-identical loss |
-| 22 | Fixed ETA growing after `--resume`; added `--dataset-stride`, which can halve epoch time |
-| 21 | Fixed `--resume` restarting from step 1; resumes at the checkpoint's datapoint / microbatch |
-| 20 | Long-context training RAM optimization: `-c 32768` runs stably on 8 GB without swapping |
-| 19 | Vulkan Q1_0 DP4A GEMV port + automatic backend / model selection |
-| 12–16 | Vulkan backend, machine-aware device policy, training acc fix, unified banner |
-| 6–8 | `.gguf.lumina` lossless container (v1 → v2, 94.28%) |
+| **41** | Agent skills: compatible with the codex / claude / agents skill directories and the Lumina-specific `~/.Lumina/skills`, loaded only with `--skill` (off by default); the model sees only the `name + description` catalog and gets the full `SKILL.md` when it calls the `skill` tool (progressive disclosure), with per-conversation de-duplication; new `/skills` CLI command, a localized Skills list in the WebUI tool settings, and a `GET /skills` endpoint                                                                                                                                                                                                                                                                                      |
+| **40** | Automatic context compaction: at 95% of the context window the older conversation is condensed into a structured summary while the last quarter of the window is kept verbatim, in both the CLI and the WebUI; the number of tokens saved and the per-conversation compaction count are shown; `/compact` forces it manually; summarization is a window-sized map-reduce and the original history is never deleted                                                                                                                                                                                                                                                                                                                                     |
+| **39** | Qwen3.5 tool-call parsing hardened: whitespace around `</parameter>` / `<function=…>` / `<tool_call>` is optional (compact XML parses, and no newline leaks into the value); a burst of `<tool_call>` blocks is parsed even with `parallel_tool_calls=false`; a call inside `<think>` cuts the reasoning correctly. Build side: the icon `.res` is compiled once and shared by every exe (no more `cmake -E cmake_llvm_rc`)                                                                                                                                                                                                                                                                                                                            |
+| 37     | Native C++ desktop MCP tools: 18 Win32/GDI+ tools (screenshot, windows, mouse, keyboard, clipboard, shell, files, processes), no Python and no child process - `Lumina-Engine-winmcp.exe` (stdio), `--win-tools` (registered in-process), `--win-mcp` (MCP endpoint, default off) and `Lumina-Engine-cli --mcp` (CLI tool loop, default off) share one implementation; `/tools` and MCP use the same tool names so nothing is sent twice; dangerous operations are refused by default                                                                                                                                                                                                                                                                  |
+| **36** | WebUI i18n: automatic zh/en based on the system language (128 settings strings, sidebar, tabs); `?v=` on the favicon links to bust the cache; sidebar logo enlarged to 1.75rem                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 35     | Branding: every exe embeds the new icon, all WebUI logos/favicons/PWA icons use `logo/9.png` (cut out, watermark removed); page title `Lumina 引擎`, Chinese UI; the WebUI is now built into the server                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 34     | Trainer renders the whole conversation: chats starting with `system` (system prompt / tool list) or containing `<tool_response>` are now trainable — the template used to drop them with `No user query found in messages`; numerics on older data are bit-identical                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 33     | Support for the **PrismML `prism.hadamard.*` weight rotation** (Ternary-Bonsai-2-2B-Q2_0 / `qwen35`): every rotated quantized weight gets its activation rotated with a block-512 normalized Sylvester–Hadamard plus explicit ±1 signs, the token-embedding lookup is un-rotated, the tied output head is rotated; reuses the existing FWHT fast path, zero impact on other models; mmproj (`qwen3vl_merger`) works                                                                                                                                                                                                                                                                                                                                    |
+| 32     | Removed the misleading `tok/s` field from the training progress line (a cumulative average that also counted fully masked prompt micro-batches and the initial disk reads; it drifted 14→26 within one run); verified Build 30/31/32 train **bit-identically** (same adapter SHA-256)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 31     | Faster CPU decoding: software prefetch in the repacked Q4_K GEMV kernel, **+13%** single-token generation on CPU (bit-identical output); added a reproducible kernel-level A/B benchmark (`tests/bench-cpu-kern.cpp`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 30     | CLI multi-turn fix: empty replies are no longer stored in the chat history (root cause of MoE models answering `None` from the 2nd turn on); exit on stdin EOF instead of spinning; `[End thinking]` is now closed every turn                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 29     | Located the broken `--mask-history` training path (use `--no-mask-history`); loss/accuracy normalisation made explicit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 28     | Long-context training feasibility confirmed; clarified the loss reporting (cumulative average)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 27     | Dataset is now streamed to disk while parsing (O(1) load RAM); progress bar gained `tok/s` (removed again in 32)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 26     | Fixed the training gradient accumulators never being cleared (key correctness bug)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 25     | Qwen3.5 (qwen35 hybrid linear attention) QLoRA training support                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **24** | Unified startup banner across all console tools (ASCII logo + build number + project links)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 23     | Training uses all logical cores by default, ~**1.3×** faster with bit-identical loss                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 22     | Fixed ETA growing after `--resume`; added `--dataset-stride`, which can halve epoch time                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 21     | Fixed `--resume` restarting from step 1; resumes at the checkpoint's datapoint / microbatch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 20     | Long-context training RAM optimization: `-c 32768` runs stably on 8 GB without swapping                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 19     | Vulkan Q1_0 DP4A GEMV port + automatic backend / model selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 12–16  | Vulkan backend, machine-aware device policy, training acc fix, unified banner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 6–8    | `.gguf.lumina` lossless container (v1 → v2, 94.28%)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 See [HANDOFF.md](HANDOFF.md) and [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md) (both Chinese) for the full per-build notes.
 
@@ -723,21 +739,21 @@ See [HANDOFF.md](HANDOFF.md) and [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md) (bot
 
 ## Documentation
 
-| Document | Contents |
-|----------|----------|
-| [wiki/Home.en.md](wiki/Home.en.md) | Documentation overview and one-page summary |
-| [wiki/Background.en.md](wiki/Background.en.md) | Bonsai / Q1_0 / GGUF background and bottleneck analysis |
-| [wiki/Optimizations.en.md](wiki/Optimizations.en.md) | Principles and implementation of each optimization (including Q1LUT) |
-| [wiki/Building.en.md](wiki/Building.en.md) | Single-variant / multi-variant / dual-toolchain builds |
-| [wiki/Delivery.en.md](wiki/Delivery.en.md) | Delivery directory, assembly flow, and conventions |
-| [wiki/Benchmarks.en.md](wiki/Benchmarks.en.md) | Full benchmark data and methodology |
-| [wiki/Correctness.en.md](wiki/Correctness.en.md) | Numerical equivalence and backend tests |
-| [wiki/Compatibility.en.md](wiki/Compatibility.en.md) | 14 CPU variants and distribution |
-| [wiki/ModelCompression.en.md](wiki/ModelCompression.en.md) | Compressing models / using compressed models (user guide) |
-| [wiki/LosslessCompression.en.md](wiki/LosslessCompression.en.md) | Lossless container format and principles |
-| [wiki/Training.en.md](wiki/Training.en.md) | QLoRA training engine parameters and implementation |
-| [wiki/Changes.en.md](wiki/Changes.en.md) | Per-file code changes |
-| [wiki/Troubleshooting.en.md](wiki/Troubleshooting.en.md) | Common issues and troubleshooting |
+| Document                                                         | Contents                                                             |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [wiki/Home.en.md](wiki/Home.en.md)                               | Documentation overview and one-page summary                          |
+| [wiki/Background.en.md](wiki/Background.en.md)                   | Bonsai / Q1_0 / GGUF background and bottleneck analysis              |
+| [wiki/Optimizations.en.md](wiki/Optimizations.en.md)             | Principles and implementation of each optimization (including Q1LUT) |
+| [wiki/Building.en.md](wiki/Building.en.md)                       | Single-variant / multi-variant / dual-toolchain builds               |
+| [wiki/Delivery.en.md](wiki/Delivery.en.md)                       | Delivery directory, assembly flow, and conventions                   |
+| [wiki/Benchmarks.en.md](wiki/Benchmarks.en.md)                   | Full benchmark data and methodology                                  |
+| [wiki/Correctness.en.md](wiki/Correctness.en.md)                 | Numerical equivalence and backend tests                              |
+| [wiki/Compatibility.en.md](wiki/Compatibility.en.md)             | 14 CPU variants and distribution                                     |
+| [wiki/ModelCompression.en.md](wiki/ModelCompression.en.md)       | Compressing models / using compressed models (user guide)            |
+| [wiki/LosslessCompression.en.md](wiki/LosslessCompression.en.md) | Lossless container format and principles                             |
+| [wiki/Training.en.md](wiki/Training.en.md)                       | QLoRA training engine parameters and implementation                  |
+| [wiki/Changes.en.md](wiki/Changes.en.md)                         | Per-file code changes                                                |
+| [wiki/Troubleshooting.en.md](wiki/Troubleshooting.en.md)         | Common issues and troubleshooting                                    |
 
 Every page also has a Chinese version (`wiki/*.md`). The Chinese README is [README.md](README.md).
 

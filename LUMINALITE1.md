@@ -111,3 +111,47 @@ cmd /c C:\Lumina-Engine\build-release.bat
 约 0.82 GiB 提升到约 2.3 GiB。`configs/lumina-lite1.json` 默认 `model` 已指向 Q8_0，
 `model_bf16` 保留原 BF16 路径；两者都是 LuminaLite1、同一 HOLA W=64 路径。完整诊断见
 `D:\20261218\BUILD43_MEMORY_CHECK.md`。
+
+## 6. Build 44（2026-12-23 追加）
+
+Build 44 在工作区 MCP（`tools/mcp-win`）新增了无第三方依赖的 **`calculate` 计算工具**：
+
+- 新文件：`tools/mcp-win/math-engine.h`、`tools/mcp-win/math-engine.cpp`；
+  `tools/mcp-win/CMakeLists.txt` 的静态库加入 `math-engine.cpp` 并对 MSVC 启用 `/utf-8`。
+- 覆盖：基础四则、精确分数、乘方/开方、对数、三角函数/反三角、角度制+弧度制（`angle_unit` 或
+  `30deg`/`1rad` 显式单位）、`simplify` / `expand` / `factor`、一元方程与方程组 `solve(...)`。
+- 注册：`mcp-win.cpp` 的 catalog 首项新增 `calculate`，schema 的 `expression` 描述给出全部语法和示例；
+  initialize 的 instructions 提示模型“数学优先调用 calculate”。内置 server 的 `/tools` 与 HTTP MCP
+  沿用 `win_` 前缀（`win_calculate`），独立 winmcp 用 `calculate`；总数 19 个工具。
+- 版本：`CMakeLists.txt` 的 `LLAMA_BUILD_NUMBER` 43 → 44，`tools/mcp-win/main.cpp` banner 同步为
+  build 44；README/HANDOFF 已更新。
+- 构建：`build-bin.bat`（MSVC `build-release` + Clang `build-clang` → `bench/assemble_bin.bat`）全量
+  重建并组装到 `Lumina-Engine-Bin`（56 文件），验证 `--version` 为 `build 44`。
+
+直接调用示例（独立 winmcp 的 MCP `tools/call`）：
+
+```json
+{"name": "calculate", "arguments": {"expression": "solve(x^2-5x+6=0)", "angle_unit": "deg"}}
+```
+
+```json
+{"name": "calculate", "arguments": {"expression": "sin(30)+cos(60)", "angle_unit": "deg"}}
+```
+
+结果分别是 `解为：x = 3；x = 2。` 和 `结果: 1`。
+
+## 7. Build 45（2026-12-23 追加）：计算精度设置
+
+Build 45 给 `calculate`（内置 server / HTTP MCP 为 `win_calculate`）增加两个可选参数：
+
+- `result_form`：`both`（默认，精确式 + 小数近似）、`exact`（仅精确式，保留根号/`pi`/`e` 等）、
+  `decimal`（仅小数）。非法值返回中文错误。
+- `decimal_places`：`-1`（默认精度）或 `0`～`15`，使小数结果按固定小数位四舍五入。非法值返回中文错误。
+- 实现：`math-engine.h` 的 `calculate` 增加 `form` 与 `decimal_places`（默认 `"both"`、`-1`，旧调用兼容）；
+  `math-engine.cpp` 增加 `ResultForm` 状态、定点/有效数字格式化，并把 `exp(1)`/`exp(2)`…`exp(20)` 保持为
+  `e`/`e^n` 精确式；`mcp-win.cpp` 的 `schema_calculate()` / `tool_calculate()` 已读写新参数，描述中有精度示例。
+- 示例：`{"expression":"sqrt(8)","result_form":"exact"}` → `化简结果: sqrt(8)`；
+  `{"expression":"sqrt(8)","decimal_places":3}` → `化简结果: sqrt(8) ≈ 2.828`；
+  `{"expression":"1/3","result_form":"decimal","decimal_places":3}` → `结果: 0.333`；
+  `{"expression":"exp(1)","result_form":"exact"}` → `化简结果: e`。
+- 版本：`LLAMA_BUILD_NUMBER` 44 → 45，winmcp banner 同步 `build 45`；README / README.en / HANDOFF 已更新。
