@@ -7,6 +7,7 @@
 #include "llama-adapter.h"
 #include "llama-impl.h"
 #include "llama-memory.h"
+#include "llama-hola.h"
 
 #include "ggml-cpp.h"
 #include "ggml-opt.h"
@@ -325,6 +326,10 @@ private:
     };
 
     sampling_info sampling;
+
+    // HOLA bounded exact-KV cache state. Non-null only for LuminaLite1 with
+    // HOLA enabled; qwen35 and all other architectures keep it null.
+    std::unique_ptr<llama_hola_runtime, void (*)(llama_hola_runtime *)> hola { nullptr, llama_hola_runtime_free };
 
     // sequence embeddings output (map of [n_embd] vectors)
     // populated only when pooling_type != LLAMA_POOLING_TYPE_NONE

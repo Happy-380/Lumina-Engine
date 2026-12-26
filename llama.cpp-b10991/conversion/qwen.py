@@ -640,6 +640,39 @@ class Qwen3_5TextModel(_Qwen35MRopeMixin, _LinearAttentionVReorderBase):
     model_arch = gguf.MODEL_ARCH.QWEN35
 
 
+@ModelBase.register("LuminaLite1ForCausalLM", "LuminaLite1ForConditionalGeneration")
+class LuminaLite1TextModel(Qwen3_5TextModel):
+    """Qwen3.5-0.8B trunk converted for the LuminaLite1 + HOLA runtime.
+
+    Tensor schema is identical to qwen35; the GGUF architecture string is the
+    load-bearing discriminator, so ordinary qwen35 models keep their old path.
+    """
+    model_arch = gguf.MODEL_ARCH.LUMINALITE1
+
+    def set_gguf_parameters(self):
+        super().set_gguf_parameters()
+        w = self.gguf_writer
+        # Identity requested by the product spec.  Keep the standard organization
+        # key and also the explicit vendor key consumed by Lumina frontends.
+        w.add_name("LuminaLite-V1")
+        w.add_basename("LuminaLite-V1")
+        w.add_organization("Lumina-Team")
+        w.add_string("general.vendor", "Lumina-Team")
+        # HOLA canonical starting point. Fixed for Beta6 inference (closed-form
+        # gamma, no trained HOLA tensors in this downloaded checkpoint).
+        w.add_bool("lumina.hola.enabled", True)
+        w.add_uint32("lumina.hola.window", 64)
+        w.add_uint32("lumina.hola.chunk", 256)
+        w.add_float32("lumina.hola.tau", 1.0)
+        w.add_float32("lumina.hola.gate_init", -4.0)
+        w.add_float32("lumina.hola.inference_gate_logit", -6.0)
+        w.add_float32("lumina.hola.eps", 1e-6)
+        w.add_string("lumina.hola.evict", "betae")
+        w.add_string("lumina.hola.gamma_init", "closed_form_sqrt_d_over_norm")
+        w.add_string("lumina.hola.model_name", "LuminaLite-V1")
+        w.add_string("lumina.hola.vendor", "Lumina-Team")
+
+
 @ModelBase.register("Qwen3_5MoeForConditionalGeneration", "Qwen3_5MoeForCausalLM")
 @ModelBase.example("Qwen/Qwen3.5-35B-A3B")
 class Qwen3_5MoeTextModel(_Qwen35MRopeMixin, _LinearAttentionVReorderBase):

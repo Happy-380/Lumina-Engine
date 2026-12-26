@@ -1,5 +1,6 @@
 #include "models.h"
 #include "llama-memory-recurrent.h"
+#include "llama-hola.h"
 
 void llama_model_qwen35::load_arch_hparams(llama_model_loader & ml) {
     ml.get_key(LLM_KV_ATTENTION_LAYERNORM_RMS_EPS,       hparams.f_norm_rms_eps);
@@ -131,7 +132,7 @@ std::unique_ptr<llm_graph_context> llama_model_qwen35::build_arch_graph(const ll
 }
 
 llama_model_qwen35::graph::graph(const llama_model & model, const llm_graph_params & params) :
-    llm_build_delta_net_base(params), model(model) {
+    llm_build_delta_net_base(params), model(model), hola(params.hola), hola_sched(params.sched), hola_backend(params.backend_cpu) {
     const int64_t n_embd_head = hparams.n_embd_head_v();
 
     GGML_ASSERT(n_embd_head == hparams.n_embd_head_k());
@@ -168,7 +169,7 @@ llama_model_qwen35::graph::graph(const llama_model & model, const llm_graph_para
         // Determine layer type and build appropriate attention mechanism
         if (hparams.is_recr(il)) {
             // Linear attention layer (gated delta net)
-            cur = build_layer_attn_linear(inp->get_recr(), cur, il);
+            cur = build_layer_attn_linear(inp->get_recr(), cur, inp_pos, il);
         } else {
             // Full attention layer
             cur = build_layer_attn(inp->get_attn(), cur, inp_pos, sections, il);
@@ -339,6 +340,7 @@ ggml_tensor * llama_model_qwen35::graph::build_layer_attn(
 ggml_tensor * llama_model_qwen35::graph::build_layer_attn_linear(
         llm_graph_input_rs * inp,
         ggml_tensor *        cur,
+        ggml_tensor *        inp_pos,
         int                  il) {
     const auto * mctx_cur = inp->mctx;
 
@@ -449,7 +451,48 @@ ggml_tensor * llama_model_qwen35::graph::build_layer_attn_linear(
     cb(k_conv, "k_conv_predelta", il);
     cb(v_conv, "v_conv_predelta", il);
 
+    // ---- HOLA exact-memory side path (LuminaLite1 only) ---------------------
+    // The Gated DeltaNet recurrence above stays the backbone.  This adds a
+    // bounded per-head exact KV cache that reads at every token and is updated
+    // with static beta*||e|| scores.  Ordinary qwen35 builds no nodes here.
+    ggml_tensor * hola_out = nullptr;
+    if (model.arch == LLM_ARCH_LUMINALITE1 && hola != nullptr && llama_hola_runtime_config(hola).enabled) {
+        // Snapshot S_{t-1} before the main recurrence updates the recurrent cache.
+        ggml_tensor * state_before = ggml_dup(ctx0, state);
+        ggml_build_forward_expand(gf, state_before);
+
+        ggml_tensor * probe = state_before;
+        if (n_seq_tokens > 1) {
+            // Shifted-key probe: q_probe = roll(k, -1), v_probe = v, initial_state = S_before.
+            // Output r_after[t] = k_{t+1}^T S_t, so r_after[t-1] = k_t^T S_{t-1}.
+            ggml_tensor * k_tail = ggml_cont(ctx0, ggml_view_4d(ctx0, k_conv,
+                    head_k_dim, num_v_heads, n_seq_tokens - 1, n_seqs,
+                    k_conv->nb[1], k_conv->nb[2], k_conv->nb[3], k_conv->nb[2]));
+            ggml_tensor * k_first = ggml_cont(ctx0, ggml_view_4d(ctx0, k_conv,
+                    head_k_dim, num_v_heads, 1, n_seqs,
+                    k_conv->nb[1], k_conv->nb[2], k_conv->nb[3], 0));
+            ggml_tensor * k_shift = ggml_concat(ctx0, k_tail, k_first, 2);
+            ggml_tensor * probe_full = ggml_gated_delta_net(ctx0, k_shift, k_conv, v_conv, gate, beta, state_before, 1);
+            probe = ggml_view_4d(ctx0, probe_full,
+                    head_v_dim, num_v_heads, n_seq_tokens, n_seqs,
+                    ggml_row_size(probe_full->type, head_v_dim),
+                    ggml_row_size(probe_full->type, head_v_dim * num_v_heads),
+                    ggml_row_size(probe_full->type, head_v_dim * num_v_heads * n_seq_tokens), 0);
+        }
+        ggml_tensor * hola_args[8] = { q_conv, k_conv, v_conv, gate, beta, probe, state_before, inp_pos };
+        hola_out = ggml_custom_4d(ctx0, GGML_TYPE_F32, head_k_dim, num_v_heads, n_seq_tokens, n_seqs,
+                hola_args, 8, llama_hola_op, 1, llama_hola_layer_userdata(hola, il));
+        if (hola_sched && hola_backend) {
+            ggml_backend_sched_set_tensor_backend(hola_sched, hola_out, hola_backend);
+        }
+        cb(hola_out, "hola_exact_window", il);
+    }
+
     ggml_tensor * output = build_recurrent_attn(inp, ssm_states_all, q_conv, k_conv, v_conv, gate, beta, state, il);
+    if (hola_out != nullptr) {
+        output = ggml_add(ctx0, output, hola_out);
+        cb(output, "attn_output_with_hola", il);
+    }
 
     // z: [head_dim, n_heads, n_tokens, n_seqs] -> [n_heads * n_tokens * n_seqs, head_dim]
     ggml_tensor * z_2d = ggml_reshape_4d(ctx0, z, head_v_dim, num_v_heads, n_seq_tokens, n_seqs);

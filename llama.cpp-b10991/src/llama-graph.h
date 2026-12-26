@@ -93,6 +93,7 @@ struct llama_cross {
 };
 
 struct llm_graph_params;
+struct llama_hola_runtime;
 
 //
 // llm_graph_input
@@ -837,6 +838,9 @@ struct llm_graph_params {
     llm_graph_cb cb;
 
     llm_graph_result * res;
+
+    // HOLA runtime (context-owned); null for qwen35 and all non-LuminaLite1 models.
+    llama_hola_runtime * hola = nullptr;
 
     // return true if the "other" params would result in a graph with the same topology as with the current params
     //   having the same topology allows us to reuse the graph in some cases

@@ -86,6 +86,10 @@ struct llama_prism_hadamard {
     std::set<std::string> inv;
 };
 
+// LuminaLite1 HOLA exact-memory configuration (lumina.hola.* GGUF metadata).
+// Kept separate from llama_hparams so the qwen35 hparams ABI is unchanged.
+#include "llama-hola.h"
+
 
 struct llama_hparams {
     // note: use the `_impl` suffix to avoid name conflict between members and getters

@@ -704,6 +704,10 @@ struct llama_model {
     // disabled for every model that does not carry this metadata
     llama_prism_hadamard prism;
 
+    // LuminaLite1 HOLA bounded exact-KV side path. Disabled for every other
+    // architecture, including ordinary qwen35/qwen35moe.
+    llama_hola_config hola;
+
     // list of devices used in this model
     std::vector<llama_device> devices;
 

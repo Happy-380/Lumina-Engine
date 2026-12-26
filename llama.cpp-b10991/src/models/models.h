@@ -2330,6 +2330,7 @@ struct llama_model_qwen35 : public llama_model_base {
         ggml_tensor * build_layer_attn_linear(
              llm_graph_input_rs * inp,
                     ggml_tensor * cur,
+                    ggml_tensor * inp_pos,
                             int   il);
 
         ggml_tensor * build_layer_ffn(
@@ -2348,6 +2349,9 @@ struct llama_model_qwen35 : public llama_model_base {
                             int   il);
 
         const llama_model & model;
+        llama_hola_runtime * hola = nullptr;
+        ggml_backend_sched_t hola_sched = nullptr;
+        ggml_backend_t       hola_backend = nullptr;
     };
 
     struct graph_mtp : public llm_graph_context {

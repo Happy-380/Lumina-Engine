@@ -240,6 +240,8 @@ TEXT_MODEL_MAP: dict[str, str] = {
     "Qwen3_5MoeForCausalLM": "qwen",
     "Qwen3_5MoeForConditionalGeneration": "qwen",
     "Qwen4ExpForCausalLM": "qwen4exp",
+    "LuminaLite1ForCausalLM": "qwen",
+    "LuminaLite1ForConditionalGeneration": "qwen",
     "Qwen4ExpForConditionalGeneration": "qwen4exp",
     "RND1": "qwen",
     "RWForCausalLM": "falcon",

@@ -64,15 +64,15 @@ Bonsai-8B 的全部权重都是 1-bit（`Q1_0`，128 个权重共享一个 fp16 
 
 上游通用 Q1_0 内核每 32 个权重就做一次浮点转换，且没有利用二值权重的特殊结构。Lumina-Engine 重新设计了这条路径：
 
-| 优化 | 效果（本机 i5-10400，单通道 8 GB） |
-|---|---|
-| per-128 激活量化 + 寄存器分块 GEMM | pp **+28.5% ~ +42.5%** |
-| 单列 GEMV（token 生成专用） | tg **+12% ~ +14%**（12 线程） |
-| 二值查表 Q1LUT（默认启用） | tg **+30%**；pp512 **+26%**、pp2048 **+57%** |
-| 14 个 CPU 微架构变体 | 同一份预编译包，几乎所有 x86-64 CPU 都能吃到最优内核 |
+| 优化                        | 效果（本机 i5-10400，单通道 8 GB）                   |
+| ------------------------- | ------------------------------------------ |
+| per-128 激活量化 + 寄存器分块 GEMM | pp **+28.5% ~ +42.5%**                     |
+| 单列 GEMV（token 生成专用）       | tg **+12% ~ +14%**（12 线程）                  |
+| 二值查表 Q1LUT（默认启用）          | tg **+30%**；pp512 **+26%**、pp2048 **+57%** |
+| 14 个 CPU 微架构变体            | 同一份预编译包，几乎所有 x86-64 CPU 都能吃到最优内核           |
 
 > 所有数字都是**同场 A/B 的比值**。测试机是单通道内存，tg 绝对值被带宽压低；双通道 / 高带宽平台上收益更接近内核层面。
->
+> 
 > 以上重点在 Q1_0 路径；Vulkan、无损压缩、QLoRA 训练等通用优化见[优化范围](#优化范围)。
 
 ---
@@ -97,24 +97,24 @@ Bonsai-8B 的全部权重都是 1-bit（`Q1_0`，128 个权重共享一个 fp16 
 
 并非所有改动都只服务于 1-bit：Q1_0 内核严格隔离，其余优化对更多模型和量化类型生效。
 
-| 优化 | 生效范围 |
-|---|---|
-| per-128 激活、分块 GEMM、单列 GEMV、Q1LUT | **仅 Q1_0**（Bonsai 系列）；非 Q1_0 路径零改动 |
-| Vulkan Q1_0 DP4A GEMV | **仅 Q1_0 + Vulkan 独显**（集显默认关闭） |
-| 14 个 CPU 变体、自动设备策略、Vulkan 算子 offload | **所有模型**（dense / MoE，按模型类型自动选择策略） |
-| QLoRA 训练、检查点 / 续训、长上下文内存优化 | **Q4_K / Q8_0 / Q1_0**，dense + MoE |
-| `.gguf.lumina` 无损压缩 | **含 Q4_K / Q6_K / F32 张量的 GGUF**（当前打包器支持的类型） |
-| 控制台工具、一键构建、训练 ETA / 线程优化 | 所有工具与训练任务 |
+| 优化                                   | 生效范围                                         |
+| ------------------------------------ | -------------------------------------------- |
+| per-128 激活、分块 GEMM、单列 GEMV、Q1LUT     | **仅 Q1_0**（Bonsai 系列）；非 Q1_0 路径零改动           |
+| Vulkan Q1_0 DP4A GEMV                | **仅 Q1_0 + Vulkan 独显**（集显默认关闭）               |
+| 14 个 CPU 变体、自动设备策略、Vulkan 算子 offload | **所有模型**（dense / MoE，按模型类型自动选择策略）            |
+| QLoRA 训练、检查点 / 续训、长上下文内存优化           | **Q4_K / Q8_0 / Q1_0**，dense + MoE           |
+| `.gguf.lumina` 无损压缩                  | **含 Q4_K / Q6_K / F32 张量的 GGUF**（当前打包器支持的类型） |
+| 控制台工具、一键构建、训练 ETA / 线程优化             | 所有工具与训练任务                                    |
 
 ### 其他模型上的实测收益
 
-| 场景 | 结果 |
-|---|---|
-| Qwen3-0.6B-Q8_0 + Intel 集显算子 offload（`-ngl 0`） | pp512 **约 2.4×**（420 vs 207 t/s），tg 持平 |
-| phi-3-mini Q4_K_M + 集显算子 offload | pp256 **约 1.6×**（76 vs 48 t/s） |
-| Qwen3-0.6B 自动设备策略 | PPL 23.7397 vs 纯 CPU 23.7639，**约 1.9×** 加速 |
-| 量化模型 QLoRA | SmallThinker MoE loss **1.93 → 1.44**；Qwen2.5-0.5B **2.55 → 1.99** |
-| 长上下文训练（8 GB 机器） | `-c 8192` 私有内存 **~3.5 GiB**、无磁盘交换；`-c 32768` 实测 **~4.0 GiB**（可用物理内存 ~0.9 GiB，`--resume` 的 KV 重放较慢） |
+| 场景                                             | 结果                                                                                                 |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Qwen3-0.6B-Q8_0 + Intel 集显算子 offload（`-ngl 0`） | pp512 **约 2.4×**（420 vs 207 t/s），tg 持平                                                             |
+| phi-3-mini Q4_K_M + 集显算子 offload               | pp256 **约 1.6×**（76 vs 48 t/s）                                                                     |
+| Qwen3-0.6B 自动设备策略                              | PPL 23.7397 vs 纯 CPU 23.7639，**约 1.9×** 加速                                                         |
+| 量化模型 QLoRA                                     | SmallThinker MoE loss **1.93 → 1.44**；Qwen2.5-0.5B **2.55 → 1.99**                                 |
+| 长上下文训练（8 GB 机器）                                | `-c 8192` 私有内存 **~3.5 GiB**、无磁盘交换；`-c 32768` 实测 **~4.0 GiB**（可用物理内存 ~0.9 GiB，`--resume` 的 KV 重放较慢） |
 
 > 通用优化数据来自 i5-12500H / Intel Iris Xe（Vulkan）测试机，Q1_0 数据来自 i5-10400；以上能力不依赖 Q1_0，Q1_0 专用内核仍然只在 Q1_0 + AVX2 路径生效。
 
@@ -124,13 +124,13 @@ Bonsai-8B 的全部权重都是 1-bit（`Q1_0`，128 个权重共享一个 fp16 
 
 ### 前置条件
 
-| 项目 | 要求 |
-|---|---|
-| 系统 | Windows 10 / 11 x86-64 |
-| CPU | 支持 SSE4.2；**推荐 AVX2**（Haswell 2013+ / Zen+）。支持 VNNI / AVX-512 更快 |
-| 内存 | 8B 模型建议 ≥ 8 GB；4 GB 可跑 1.7B |
-| 模型 | **Bonsai-8B GGUF（Q1_0）**，约 1.07 GiB，需自行从 [PrismML](https://prismml.com) 获取，仓库不附带；**Ternary-Bonsai-2-2B（`qwen35` + `Q2_0` + `prism.hadamard.*`）及其 mmproj 可直接加载**（见 [PrismML 三元模型](#prismml-三元模型)）；其他 Q4_K / Q8_0 GGUF 也可直接加载 |
-| 运行时 | 推理**无需 Python / Node / CUDA**，预编译包已带全部 DLL；压缩脚本需要 Python 3 |
+| 项目  | 要求                                                                                                                                                                                                                          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 系统  | Windows 10 / 11 x86-64                                                                                                                                                                                                      |
+| CPU | 支持 SSE4.2；**推荐 AVX2**（Haswell 2013+ / Zen+）。支持 VNNI / AVX-512 更快                                                                                                                                                            |
+| 内存  | 8B 模型建议 ≥ 8 GB；4 GB 可跑 1.7B                                                                                                                                                                                                 |
+| 模型  | **Bonsai-8B GGUF（Q1_0）**，约 1.07 GiB，需自行从 [PrismML](https://prismml.com) 获取，仓库不附带；**Ternary-Bonsai-2-2B（`qwen35` + `Q2_0` + `prism.hadamard.*`）及其 mmproj 可直接加载**（见 [PrismML 三元模型](#prismml-三元模型)）；其他 Q4_K / Q8_0 GGUF 也可直接加载 |
+| 运行时 | 推理**无需 Python / Node / CUDA**，预编译包已带全部 DLL；压缩脚本需要 Python 3                                                                                                                                                                  |
 
 ### 方式一：直接使用预编译产物（推荐）
 
@@ -307,13 +307,13 @@ Lumina-Engine-mtmd-cli.exe -m ..\Ternary-Bonsai-2-2B-Q2_0.gguf ^
 这些模型的量化权重是“旋转后”存的（`W' = W · R`，`R` = 分块 512 归一化 Sylvester–Hadamard ∘ 显式 ±1
 符号），因此推理时必须在每个被旋转的 matmul 前把激活转进同一个基。引擎从 GGUF 元数据自动读取：
 
-| 元数据 | 作用 |
-|---|---|
-| `prism.hadamard.block_size` | 分块大小（当前模型 512） |
+| 元数据                                          | 作用                                       |
+| -------------------------------------------- | ---------------------------------------- |
+| `prism.hadamard.block_size`                  | 分块大小（当前模型 512）                           |
 | `prism.hadamard.sign_widths` / `sign_values` | 每个输入宽度一组 ±1 符号（`2048` / `6144`，共 8192 个） |
-| `prism.hadamard.weight_names` | 需要**正向**旋转其输入的量化权重（150 个） |
-| `prism.hadamard.inverse_weight_names` | 走查表的权重（`token_embd.weight`），查表后做**逆**变换 |
-| `prism.hadamard.tied_output` | 输出头与 embedding 共用张量，头前做**正**变换 |
+| `prism.hadamard.weight_names`                | 需要**正向**旋转其输入的量化权重（150 个）                |
+| `prism.hadamard.inverse_weight_names`        | 走查表的权重（`token_embd.weight`），查表后做**逆**变换  |
+| `prism.hadamard.tied_output`                 | 输出头与 embedding 共用张量，头前做**正**变换           |
 
 实现上复用引擎已有的 FWHT 快速路径（`GGML_HINT_SRC0_IS_HADAMARD`）：旋转是 `O(n log n)`，
 CPU / Vulkan / CUDA / Metal / SYCL 都走快路径，不支持的后端退化为真实矩阵乘（结果相同、仅更慢）。
@@ -321,12 +321,12 @@ CPU / Vulkan / CUDA / Metal / SYCL 都走快路径，不支持的后端退化为
 
 实测（本机 i5-10400 / 8 GB，纯 CPU `-t 6`，`wiki/Background.en.md`、`-c 512 --chunks 2`）：
 
-| 配置 | PPL |
-|---|---|
-| 本实现（`hd` + `embd=inv` + `out=fwd`，CPU 与 `-ngl -1` Vulkan 相同） | **19.11** |
-| 逐 token（`-b 1 -ub 1`，`-c 256`） | **13.11** |
-| 符号与 Hadamard 顺序对调（`LUMINA_PRISM_ORDER=dh`） | 1,801,563 |
-| embedding / 输出头方向错误 | 29,055 ～ 1,236,995 |
+| 配置                                                           | PPL                |
+| ------------------------------------------------------------ | ------------------ |
+| 本实现（`hd` + `embd=inv` + `out=fwd`，CPU 与 `-ngl -1` Vulkan 相同） | **19.11**          |
+| 逐 token（`-b 1 -ub 1`，`-c 256`）                               | **13.11**          |
+| 符号与 Hadamard 顺序对调（`LUMINA_PRISM_ORDER=dh`）                   | 1,801,563          |
+| embedding / 输出头方向错误                                          | 29,055 ～ 1,236,995 |
 
 生成侧（`-ub 1 / 2 / 4 / 512` 结果逐字相同）：
 
@@ -351,19 +351,19 @@ Hello（CLI 聊天）                 →  Okay, the user just said "Hello". Tha
 
 Build 39 把 Qwen3.5 的原生 XML 工具调用解析放宽到"真实输出"的形态：
 
-| 之前必须 | Build 39 起可选 |
-| --- | --- |
-| `<tool_call>
-` | `<tool_call>` 后的换行/空白 |
-| `<function=name>
-` | `>` 后的换行/空白 |
-| `<parameter=k>
-v
-</parameter>
-` | 参数开闭标签周围的换行/空白（`<parameter=k>v</parameter>` 也能解析，且不会把换行带进参数值） |
-| `</function>
-` | `</function>` 后的换行/空白 |
-| `parallel_tool_calls=true` 才能拿多个调用 | 无论该开关，连发的多个 `<tool_call>` 全部解析（客户端按序执行） |
+| 之前必须                               | Build 39 起可选                                                  |
+| ---------------------------------- | ------------------------------------------------------------- |
+| `<tool_call>                       |                                                               |
+| `                                  | `<tool_call>` 后的换行/空白                                         |
+| `<function=name>                   |                                                               |
+| `                                  | `>` 后的换行/空白                                                   |
+| `<parameter=k>                     |                                                               |
+| v                                  |                                                               |
+| </parameter>                       |                                                               |
+| `                                  | 参数开闭标签周围的换行/空白（`<parameter=k>v</parameter>` 也能解析，且不会把换行带进参数值） |
+| `</function>                       |                                                               |
+| `                                  | `</function>` 后的换行/空白                                         |
+| `parallel_tool_calls=true` 才能拿多个调用 | 无论该开关，连发的多个 `<tool_call>` 全部解析（客户端按序执行）                       |
 
 `<tool_call>` 出现在 `<think>` 里（思考模式）时，推理在该处截断并正常产出 `tool_calls`。
 验证脚本：`bench/test_tool_parse.py`（服务端 `--jinja`，覆盖 thinking 开/关、单调用、并行、
@@ -375,14 +375,14 @@ v
 
 兼容 codex / claude / agents 的技能目录。启动时加 `--skill` 才加载（**默认关闭**），CLI 与 server（WebUI）都支持。
 
-| 项目 | 行为 |
-|---|---|
-| 扫描目录 | 项目级：`<cwd>/.agents/skills`、`.codex/skills`、`.claude/skills`、`.dsh/skills`、`.cursor/skills`、`.github/skills`、`.gemini/skills`、`.opencode/skills`、`.cline/skills`、`.kiro/skills`、`.junie/skills`、`.devin/skills`、`.windsurf/skills`、`.copilot/skills`；用户级：`~/.Lumina/skills`（Lumina 专有，用户级里优先级最高）以及 `~/.agents/skills`、`~/.codex/skills`、`~/.claude/skills`、`~/.cursor/skills` 等 |
-| 技能格式 | `<name>/SKILL.md`（YAML front matter 里的 `name` / `description`）或扁平 `<name>.md`；项目级同名技能覆盖用户级 |
-| 渐进式披露 | 模型先只拿到每个技能的 `name` + `description`（放在 `skill` 工具的定义里）；真正调用 `skill(name=…)` 后才把完整 `SKILL.md` 作为工具结果返回 |
-| 去重 | 同一对话里重复调用同一个技能只返回一次正文，之后提醒模型按已加载的指令直接执行 |
-| 查看 / 调试 | CLI：`/skills` 列出已加载技能；WebUI：设置 → 聊天 → 工具 里的「技能」列表（中英双语）|
-| 端点 | `GET /skills` 返回目录（`--skill` 关闭时 403）；`GET /tools` 里出现 `skill` 工具；`POST /tools` 执行 |
+| 项目      | 行为                                                                                                                                                                                                                                                                                                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 扫描目录    | 项目级：`<cwd>/.agents/skills`、`.codex/skills`、`.claude/skills`、`.dsh/skills`、`.cursor/skills`、`.github/skills`、`.gemini/skills`、`.opencode/skills`、`.cline/skills`、`.kiro/skills`、`.junie/skills`、`.devin/skills`、`.windsurf/skills`、`.copilot/skills`；用户级：`~/.Lumina/skills`（Lumina 专有，用户级里优先级最高）以及 `~/.agents/skills`、`~/.codex/skills`、`~/.claude/skills`、`~/.cursor/skills` 等 |
+| 技能格式    | `<name>/SKILL.md`（YAML front matter 里的 `name` / `description`）或扁平 `<name>.md`；项目级同名技能覆盖用户级                                                                                                                                                                                                                                                                                     |
+| 渐进式披露   | 模型先只拿到每个技能的 `name` + `description`（放在 `skill` 工具的定义里）；真正调用 `skill(name=…)` 后才把完整 `SKILL.md` 作为工具结果返回                                                                                                                                                                                                                                                                           |
+| 去重      | 同一对话里重复调用同一个技能只返回一次正文，之后提醒模型按已加载的指令直接执行                                                                                                                                                                                                                                                                                                                                        |
+| 查看 / 调试 | CLI：`/skills` 列出已加载技能；WebUI：设置 → 聊天 → 工具 里的「技能」列表（中英双语）                                                                                                                                                                                                                                                                                                                        |
+| 端点      | `GET /skills` 返回目录（`--skill` 关闭时 403）；`GET /tools` 里出现 `skill` 工具；`POST /tools` 执行                                                                                                                                                                                                                                                                                             |
 
 ```bat
 REM CLI（自带 server，同一进程参数）
@@ -401,15 +401,15 @@ WebUI 走标准工具链（默认启用），技能与 MCP / 桌面工具并列�
 
 长对话不再撞上上下文上限。CLI 与 WebUI 在每轮生成结束后读取服务端的 `timings`：
 
-| 项目 | 行为 |
-|---|---|
-| 触发条件 | `prompt_n + cache_n + predicted_n >= 95% × n_ctx`（`n_ctx` 取自 `/props`，即每个 slot 的窗口大小）|
-| 过程提示 | 开始时显示 `Compressing context...` / 「正在压缩上下文…」；完成后显示压缩掉的 token 数与本对话累计压缩次数 |
+| 项目   | 行为                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------- |
+| 触发条件 | `prompt_n + cache_n + predicted_n >= 95% × n_ctx`（`n_ctx` 取自 `/props`，即每个 slot 的窗口大小）             |
+| 过程提示 | 开始时显示 `Compressing context...` / 「正在压缩上下文…」；完成后显示压缩掉的 token 数与本对话累计压缩次数                           |
 | 压缩方式 | 把较早的消息交给模型自己做结构化摘要（目标、约束、决策与理由、文件路径、命令、代码标识符、工具结果、错误、当前状态、未决问题），最近 1/4 窗口（256–20000 token）的原文原样保留 |
-| 超长历史 | 摘要按窗口分块做 map-reduce，单块大小与 `max_tokens` 都随 `n_ctx` 收敛，避免摘要请求本身溢出 |
-| 原始历史 | 不删除：CLI 里后续对话照常进行，WebUI 的完整消息记录也都在，只有“发给模型的上下文”变短（与 Pi 的 compaction 同款设计）|
-| 手动触发 | CLI 输入 `/compact`；WebUI 全自动，无需操作 |
-| 溢出兜底 | 若某次请求仍然返回 `exceed_context_size_error`（例如刚粘贴了超长文件），CLI 会压缩后自动重试一次 |
+| 超长历史 | 摘要按窗口分块做 map-reduce，单块大小与 `max_tokens` 都随 `n_ctx` 收敛，避免摘要请求本身溢出                                   |
+| 原始历史 | 不删除：CLI 里后续对话照常进行，WebUI 的完整消息记录也都在，只有“发给模型的上下文”变短（与 Pi 的 compaction 同款设计）                         |
+| 手动触发 | CLI 输入 `/compact`；WebUI 全自动，无需操作                                                                  |
+| 溢出兜底 | 若某次请求仍然返回 `exceed_context_size_error`（例如刚粘贴了超长文件），CLI 会压缩后自动重试一次                                  |
 
 CLI 输出示例：
 
@@ -431,12 +431,12 @@ WebUI 用右下角通知显示同样两条信息（中文界面为「正在压�
 引擎自带一套**原生 C++ 实现**的桌面工具，通过 **MCP** 协议暴露；不需要 Python，也不需要另起一个
 外部 MCP 服务进程（工具分发编进静态库 `mcp-win`，服务器 `--win-tools` 时在**进程内**注册）。
 
-| 入口 | 用法 |
-| --- | --- |
+| 入口           | 用法                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------- |
 | 独立 stdio 服务器 | `Lumina-Engine-Bin\Lumina-Engine-winmcp.exe`（任何 MCP 客户端可接） |
-| 服务器内置 | `Lumina-Engine-server.exe ... --win-tools`，`GET /tools` 列出工具，模型直接调用 |
-| HTTP MCP | `--win-mcp`（**默认关**）才开 `POST /mcp`；WebUI 的 MCP 面板此时才出现「内置 Windows 工具」 |
-| 对话 CLI | `Lumina-Engine-cli.exe ... --mcp`（**默认关**）让 CLI 自己调用 `GET /tools` 里的工具 |
+| 服务器内置        | `Lumina-Engine-server.exe ... --win-tools`，`GET /tools` 列出工具，模型直接调用                    |
+| HTTP MCP     | `--win-mcp`（**默认关**）才开 `POST /mcp`；WebUI 的 MCP 面板此时才出现「内置 Windows 工具」                  |
+| 对话 CLI       | `Lumina-Engine-cli.exe ... --mcp`（**默认关**）让 CLI 自己调用 `GET /tools` 里的工具                 |
 
 ```bat
 cd /d C:\Lumina-Engine\Lumina-Engine-Bin
@@ -478,8 +478,8 @@ curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
 
 ### Prompt 处理（pp，6 线程）
 
-| 测试 | 通用路径 | 优化后 | 提升 |
-|------|---------:|-------:|-----:|
+| 测试    | 通用路径  | 优化后       | 提升         |
+| ----- | -----:| ---------:| ----------:|
 | pp32  | 13.18 | **18.78** | **+42.5%** |
 | pp64  | 13.14 | **18.46** | **+40.5%** |
 | pp128 | 13.11 | **17.94** | **+36.8%** |
@@ -490,31 +490,31 @@ curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
 
 ### Token 生成（tg，12 线程，同场交替 A/B）
 
-| 测试 | 旧版 | 新版（单列 GEMV） | 提升 |
-|------|-----:|------------------:|-----:|
-| tg32  | 11.27 | **12.67** | **+12.4%** |
-| tg64  | 11.22 | **12.83** | **+14.3%** |
-| tg128 | 11.17 | **12.69** | **+13.6%** |
+| 测试    | 旧版    | 新版（单列 GEMV） | 提升         |
+| ----- | -----:| -----------:| ----------:|
+| tg32  | 11.27 | **12.67**   | **+12.4%** |
+| tg64  | 11.22 | **12.83**   | **+14.3%** |
+| tg128 | 11.17 | **12.69**   | **+13.6%** |
 
 ### 二值查表 Q1LUT（本机 AVX2，无 VNNI，受控 A/B）
 
-| 场景 | 打包内核 | Q1LUT | 提升 |
-|------|---------:|------:|-----:|
+| 场景                      | 打包内核        | Q1LUT             | 提升                   |
+| ----------------------- | -----------:| -----------------:| --------------------:|
 | tg（`-p 64 -n 128 -t 6`） | 9.70 / 9.99 | **13.04 / 13.01** | **~+30%**（已到单通道带宽上限） |
-| pp512 | ~15.8 | **~19.9** | **+26%** |
-| pp1024 | 19.68 | **24.82** | **+26%** |
-| pp2048 | 14.58 | **22.86** | **+57%** |
+| pp512                   | ~15.8       | **~19.9**         | **+26%**             |
+| pp1024                  | 19.68       | **24.82**         | **+26%**             |
+| pp2048                  | 14.58       | **22.86**         | **+57%**             |
 
 默认策略：**tg 走查表；pp 在 `ne11 >= 8` 走查表，`2..7` 走分块 GEMM**。代价是首次约 0.7 s 建表与约 0.95 GiB 额外内存。
 
 ### 正确性
 
-| 检查 | 结果 |
-|------|------|
-| `test-backend-ops` Q1_0 MUL_MAT | **47 / 47 通过** |
+| 检查                               | 结果                                            |
+| -------------------------------- | --------------------------------------------- |
+| `test-backend-ops` Q1_0 MUL_MAT  | **47 / 47 通过**                                |
 | 困惑度（Bonsai 白皮书语料，4 chunks，c=512） | Q1LUT **5.7049** / 分块路径 **5.7173**（通用 5.7160） |
-| 贪婪解码 | 与通用路径基本一致（浮点求和顺序不同，1e-6 量级） |
-| 采样参数 | `--temp / --top-k / --top-p / --seed` 正常 |
+| 贪婪解码                             | 与通用路径基本一致（浮点求和顺序不同，1e-6 量级）                   |
+| 采样参数                             | `--temp / --top-k / --top-p / --seed` 正常      |
 
 推荐采样参数（与模型发布方一致）：`temperature 0.5–0.7`、`top-k 20–40`、`top-p 0.85–0.95`、`repetition penalty 1.0`。
 
@@ -526,13 +526,13 @@ curl -X POST http://127.0.0.1:8080/mcp -H "Content-Type: application/json" ^
 
 一套预编译版本，程序自动决定用 CPU 还是 GPU；显式 `-ngl` 始终优先。
 
-| 机器 / 模型 | 自动策略 |
-|---|---|
-| 无 GPU | 纯 CPU |
-| 集成显卡 + dense 模型 | 层留 CPU + Vulkan 算子 offload（pp 约 2.4×） |
-| 集成显卡 + **MoE 模型** | 纯 CPU（MoE 走算子 offload 反而慢约 30%） |
-| 独立显卡 | 按显存整层 offload |
-| **Q1_0 + 支持 DP4A 的独显** | 自动 offload，并启用 Vulkan Q1_0 GEMV |
+| 机器 / 模型                | 自动策略                                  |
+| ---------------------- | ------------------------------------- |
+| 无 GPU                  | 纯 CPU                                 |
+| 集成显卡 + dense 模型        | 层留 CPU + Vulkan 算子 offload（pp 约 2.4×） |
+| 集成显卡 + **MoE 模型**      | 纯 CPU（MoE 走算子 offload 反而慢约 30%）       |
+| 独立显卡                   | 按显存整层 offload                         |
+| **Q1_0 + 支持 DP4A 的独显** | 自动 offload，并启用 Vulkan Q1_0 GEMV       |
 
 Vulkan 的 Q1_0 DP4A GEMV 相对原生 Vulkan GEMV 实测 tg **3.7×（Bonsai-1.7B）/ 7.1×（Bonsai-8B）**，作者在独显（Turing）上验证输出正确；但该内核在 Intel UMA 集显上端到端输出不正确，因此**集显默认关闭**。手动开关：`LUMINA_Q1_VK_GEMV=0/1`。
 
@@ -582,27 +582,27 @@ Build 31 起 Clang 构建直接把二进制写进 `Lumina-Engine-Bin\`（`config
 
 ## 环境变量
 
-| 变量 | 默认 | 作用 |
-|------|------|------|
-| `GGML_NO_Q1_TILE=1` | 关 | 关闭分块 / GEMV / 查表路径，回退通用 Q1_0 内核（A/B 或排障） |
-| `GGML_NO_Q1_GEMV=1` | 关 | 只关闭 tg 的单列 GEMV |
-| `GGML_Q1_GEMV_ROWS=1\|2\|4` | `1` | 单列 GEMV 行分组大小 |
-| `GGML_Q1_LUT=0` | 开 | 关闭整个二值查表路径，可省约 0.95 GiB 内存 |
-| `GGML_Q1_LUT_PP=0` | 开 | 只关闭 pp 查表（pp 回退到 2×4 分块 GEMM） |
-| `GGML_Q1_LUT_KB=N` | `0` | 查表 K 分块（0 = 整表，实测最快；>0 为实验性） |
-| `GGML_Q1_LUT_DEBUG=1` | 关 | 打印查表缓存的分配 / 填充信息 |
-| `LUMINA_Q1_VK_GEMV=0\|1` | auto | Vulkan Q1_0 DP4A GEMV：强制关 / 开（默认独显开、集显关） |
-| `LUMINA_Q1_VK_CACHE_MB=N` | `2048` | Vulkan Q1_0 权重重排缓存上限（MB，`0` = 不限） |
-| `LUMINA_Q1_VK_INT8=1` | 关 | 实验性 int8 prefill 路径 |
-| `LUMINA_TRAIN_ALLOW_GPU=1` | 关 | 允许训练使用 GPU（实验性，不推荐） |
-| `LUMINA_OP_PROF=1` | 关 | 打印训练算子耗时剖析 |
-| `LUMINA_PRISM_DISABLE=1` | 关 | 关闭 `prism.hadamard.*` 权重旋转（复现 Build 32 的乱码输出，排障用） |
-| `LUMINA_PRISM_ORDER=hd\|dh` | `hd` | 旋转因子顺序：`H(diag(s)·x)`（默认，实测正确）/ `diag(s)·H(x)` |
-| `LUMINA_PRISM_EMBD=inv\|fwd\|none` | `inv` | token embedding 查表后的变换方向 |
-| `LUMINA_PRISM_OUT=fwd\|inv\|none` | `fwd` | tied 输出头前的变换方向 |
-| `LUMINA_PRISM_NO_FWHT=1` | 关 | 不用 FWHT 快速路径，改用真实 `512×512` 矩阵乘（排障 / 对照） |
-| `LUMINA_PRISM_DEBUG=1` | 关 | 打印旋转书签（被旋转的权重与形状、常量重填），需配合 `-v` |
-| `LUMINA_NO_FUSED_GDN=1` | 关 | 关闭 fused gated delta net（回退 chunked / autoregressive 图写法） |
+| 变量                                 | 默认     | 作用                                                        |
+| ---------------------------------- | ------ | --------------------------------------------------------- |
+| `GGML_NO_Q1_TILE=1`                | 关      | 关闭分块 / GEMV / 查表路径，回退通用 Q1_0 内核（A/B 或排障）                  |
+| `GGML_NO_Q1_GEMV=1`                | 关      | 只关闭 tg 的单列 GEMV                                           |
+| `GGML_Q1_GEMV_ROWS=1\|2\|4`        | `1`    | 单列 GEMV 行分组大小                                             |
+| `GGML_Q1_LUT=0`                    | 开      | 关闭整个二值查表路径，可省约 0.95 GiB 内存                                |
+| `GGML_Q1_LUT_PP=0`                 | 开      | 只关闭 pp 查表（pp 回退到 2×4 分块 GEMM）                             |
+| `GGML_Q1_LUT_KB=N`                 | `0`    | 查表 K 分块（0 = 整表，实测最快；>0 为实验性）                              |
+| `GGML_Q1_LUT_DEBUG=1`              | 关      | 打印查表缓存的分配 / 填充信息                                          |
+| `LUMINA_Q1_VK_GEMV=0\|1`           | auto   | Vulkan Q1_0 DP4A GEMV：强制关 / 开（默认独显开、集显关）                  |
+| `LUMINA_Q1_VK_CACHE_MB=N`          | `2048` | Vulkan Q1_0 权重重排缓存上限（MB，`0` = 不限）                         |
+| `LUMINA_Q1_VK_INT8=1`              | 关      | 实验性 int8 prefill 路径                                       |
+| `LUMINA_TRAIN_ALLOW_GPU=1`         | 关      | 允许训练使用 GPU（实验性，不推荐）                                       |
+| `LUMINA_OP_PROF=1`                 | 关      | 打印训练算子耗时剖析                                                |
+| `LUMINA_PRISM_DISABLE=1`           | 关      | 关闭 `prism.hadamard.*` 权重旋转（复现 Build 32 的乱码输出，排障用）         |
+| `LUMINA_PRISM_ORDER=hd\|dh`        | `hd`   | 旋转因子顺序：`H(diag(s)·x)`（默认，实测正确）/ `diag(s)·H(x)`            |
+| `LUMINA_PRISM_EMBD=inv\|fwd\|none` | `inv`  | token embedding 查表后的变换方向                                  |
+| `LUMINA_PRISM_OUT=fwd\|inv\|none`  | `fwd`  | tied 输出头前的变换方向                                            |
+| `LUMINA_PRISM_NO_FWHT=1`           | 关      | 不用 FWHT 快速路径，改用真实 `512×512` 矩阵乘（排障 / 对照）                  |
+| `LUMINA_PRISM_DEBUG=1`             | 关      | 打印旋转书签（被旋转的权重与形状、常量重填），需配合 `-v`                           |
+| `LUMINA_NO_FUSED_GDN=1`            | 关      | 关闭 fused gated delta net（回退 chunked / autoregressive 图写法） |
 
 ---
 
@@ -682,33 +682,33 @@ Lumina-Engine/
 
 ## 更新日志
 
-| Build | 主要内容 |
-|------:|----------|
+| Build  | 主要内容                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------:| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **42** | CLI 上下文提速 + Q4 预填充提速 + skill 目录自举：① `--skill` 启动时若 `~/.Lumina/skills` 不存在自动创建空目录；② CLI 每轮回复后在后台预填充 KV cache（`--preencode` 默认开，`--no-preencode` 关闭），实测下一轮 prompt 重算 118→19 token（2726→257 ms）；③ 层留在 CPU 时自动关闭集显 op-offload（显式 `--op-offload` 仍可覆盖），Q4_K_M 模型 prompt 处理 40→114 t/s（+185%，llama-bench pp128 57.9→111.7 t/s），生成速度不变（≈21.3 t/s）；④ `build_rs` 跳过 0 行节点、`get_rows_f32` 宽行多线程拷贝；Q6_K 行预取经真机 A/B 无收益已回退 |
-| **41** | 技能支持（Skills）：兼容 codex / claude / agents 技能目录与 Lumina 专有 `~/.Lumina/skills`，`--skill` 启动才加载（默认关）；模型先只拿 `name + description` 目录，调用 `skill` 工具后返回完整 `SKILL.md`（渐进式披露），同一对话内去重；CLI 新增 `/skills`，WebUI 工具设置页新增「技能」列表；新增 `GET /skills` 端点 |
-| **40** | 上下文自动压缩：上下文用到 95% 窗口时把较早对话浓缩成结构化摘要、保留最近 1/4 窗口原文，CLI 与 WebUI 都支持；完成后报告压缩 token 数与本对话压缩次数；CLI 也可 `/compact` 手动触发；摘要按窗口分块 map-reduce，原始历史不删除 |
-| **39** | Qwen3.5 工具调用解析加固：`</parameter>` / `<function=…>` / `<tool_call>` 周围的换行改成可选（紧凑 XML 也能解析，且换行不会混进参数值）；`parallel_tool_calls=false` 时连发的多个 `<tool_call>` 也全部解析；`<think>` 里的调用正确截断推理。构建侧：应用图标 `.res` 改为一次编译、所有 exe 共用（不再依赖 `cmake -E cmake_llvm_rc`） |
-| 37 | 原生 C++ 桌面 MCP 工具：18 个 Win32/GDI+ 工具（截图、窗口、鼠标键盘、剪贴板、shell、文件、进程），无 Python、无子进程 —— `Lumina-Engine-winmcp.exe`（stdio）、`--win-tools`（服务器进程内注册）、`--win-mcp`（MCP 端点，默认关）、`Lumina-Engine-cli --mcp`（CLI 工具循环，默认关）共用同一实现；`/tools` 与 MCP 用同一组 `win_*` 名字（不会重复下发）；危险操作默认拒绝 |
-| **36** | WebUI 多语言：按系统语言自动中/英（设置面板 128 条文案、侧边栏、标签页全部接入）；favicon 加 `?v=` 破缓存；侧边栏 logo 放大到 1.75rem |
-| 35 | 品牌替换：所有 exe 内嵌新图标，WebUI 的 logo / favicon / PWA 图标全部换成 `logo/9.png`（抠图去水印）；页面标题 `Lumina 引擎`、界面中文化；WebUI 默认编进 server |
-| 34 | 训练器改为整段渲染：`system` 开头（系统提示/工具清单）与 `<tool_response>` 工具结果对话终于能训 —— 之前会被模板以 `No user query found in messages` 整份丢弃；老数据数值逐位不变 |
-| 33 | 支持 **PrismML `prism.hadamard.*` 权重旋转**（Ternary-Bonsai-2-2B-Q2_0 / `qwen35`）：按元数据在每个被旋转的量化权重前对激活做分块 512 归一化 Sylvester–Hadamard + ±1 符号翻转，token embedding 查表做逆变换，tied 输出头做正变换；复用已有 FWHT 快速路径，其它模型零影响；mmproj（`qwen3vl_merger`）多模态跑通 |
-| 32 | 训练进度条去掉不准的 `tok/s`（它是整趟累计平均，掺了全掩码 prompt 微批与开头读盘，同一次训练内能从 14 漂到 26）；顺带复核 Build 30/31/32 训练结果**逐位一致**（同一命令适配器 SHA-256 相同） |
-| 31 | CPU 解码提速：repack 后的 Q4_K GEMV 内核加软件预取，纯 CPU 单 token 生成 **+13%**（输出逐位不变）；新增可复现的内核级 A/B 基准 `tests/bench-cpu-kern.cpp` |
-| 30 | CLI 多轮对话修复：空回复不再写入历史（MoE 从第二轮起只回 `None` 的根因）；stdin 关闭 / EOF 时退出而不是死循环；每轮闭合 `[End thinking]` |
-| 29 | `--mask-history` 训练路径损坏定位（训练改用 `--no-mask-history`）+ loss/accuracy 归一化口径显式化 |
-| 28 | 长上下文训练可行性确认；loss 显示口径说明（累计均值） |
-| 27 | 数据集改为边解析边落盘（加载峰值内存 O(1)），进度条加 `tok/s`（Build 32 已移除） |
-| 26 | 修复训练梯度累加器从不清零（loss 线性攀升的关键正确性问题） |
-| 25 | Qwen3.5（qwen35 混合线性注意力）QLoRA 训练支持 |
-| **24** | 所有控制台工具统一启动画面（ASCII logo + Build 号 + 项目链接） |
-| 23 | 训练默认用满全部逻辑核，约 **1.3×** 提速，loss 逐位一致 |
-| 22 | 修复 `--resume` 后 ETA 持续上涨；新增 `--dataset-stride`，epoch 时间可再减半 |
-| 21 | 修复 `--resume` 从第 1 步重训；从检查点所在数据点 / 微批继续 |
-| 20 | 长上下文训练 RAM 优化：`-c 32768` 在 8 GB 机器上稳定运行、无磁盘交换 |
-| 19 | Vulkan Q1_0 DP4A GEMV 移植 + 自动后端 / 模型选择 |
-| 12–16 | Vulkan 后端、机器感知设备策略、训练 acc 修复、统一横幅 |
-| 6–8 | `.gguf.lumina` 无损压缩容器（v1 → v2，94.28%） |
+| **41** | 技能支持（Skills）：兼容 codex / claude / agents 技能目录与 Lumina 专有 `~/.Lumina/skills`，`--skill` 启动才加载（默认关）；模型先只拿 `name + description` 目录，调用 `skill` 工具后返回完整 `SKILL.md`（渐进式披露），同一对话内去重；CLI 新增 `/skills`，WebUI 工具设置页新增「技能」列表；新增 `GET /skills` 端点                                                                                                                                                                            |
+| **40** | 上下文自动压缩：上下文用到 95% 窗口时把较早对话浓缩成结构化摘要、保留最近 1/4 窗口原文，CLI 与 WebUI 都支持；完成后报告压缩 token 数与本对话压缩次数；CLI 也可 `/compact` 手动触发；摘要按窗口分块 map-reduce，原始历史不删除                                                                                                                                                                                                                                                                     |
+| **39** | Qwen3.5 工具调用解析加固：`</parameter>` / `<function=…>` / `<tool_call>` 周围的换行改成可选（紧凑 XML 也能解析，且换行不会混进参数值）；`parallel_tool_calls=false` 时连发的多个 `<tool_call>` 也全部解析；`<think>` 里的调用正确截断推理。构建侧：应用图标 `.res` 改为一次编译、所有 exe 共用（不再依赖 `cmake -E cmake_llvm_rc`）                                                                                                                                                                 |
+| 37     | 原生 C++ 桌面 MCP 工具：18 个 Win32/GDI+ 工具（截图、窗口、鼠标键盘、剪贴板、shell、文件、进程），无 Python、无子进程 —— `Lumina-Engine-winmcp.exe`（stdio）、`--win-tools`（服务器进程内注册）、`--win-mcp`（MCP 端点，默认关）、`Lumina-Engine-cli --mcp`（CLI 工具循环，默认关）共用同一实现；`/tools` 与 MCP 用同一组 `win_*` 名字（不会重复下发）；危险操作默认拒绝                                                                                                                                               |
+| **36** | WebUI 多语言：按系统语言自动中/英（设置面板 128 条文案、侧边栏、标签页全部接入）；favicon 加 `?v=` 破缓存；侧边栏 logo 放大到 1.75rem                                                                                                                                                                                                                                                                                                                        |
+| 35     | 品牌替换：所有 exe 内嵌新图标，WebUI 的 logo / favicon / PWA 图标全部换成 `logo/9.png`（抠图去水印）；页面标题 `Lumina 引擎`、界面中文化；WebUI 默认编进 server                                                                                                                                                                                                                                                                                             |
+| 34     | 训练器改为整段渲染：`system` 开头（系统提示/工具清单）与 `<tool_response>` 工具结果对话终于能训 —— 之前会被模板以 `No user query found in messages` 整份丢弃；老数据数值逐位不变                                                                                                                                                                                                                                                                                     |
+| 33     | 支持 **PrismML `prism.hadamard.*` 权重旋转**（Ternary-Bonsai-2-2B-Q2_0 / `qwen35`）：按元数据在每个被旋转的量化权重前对激活做分块 512 归一化 Sylvester–Hadamard + ±1 符号翻转，token embedding 查表做逆变换，tied 输出头做正变换；复用已有 FWHT 快速路径，其它模型零影响；mmproj（`qwen3vl_merger`）多模态跑通                                                                                                                                                                               |
+| 32     | 训练进度条去掉不准的 `tok/s`（它是整趟累计平均，掺了全掩码 prompt 微批与开头读盘，同一次训练内能从 14 漂到 26）；顺带复核 Build 30/31/32 训练结果**逐位一致**（同一命令适配器 SHA-256 相同）                                                                                                                                                                                                                                                                                       |
+| 31     | CPU 解码提速：repack 后的 Q4_K GEMV 内核加软件预取，纯 CPU 单 token 生成 **+13%**（输出逐位不变）；新增可复现的内核级 A/B 基准 `tests/bench-cpu-kern.cpp`                                                                                                                                                                                                                                                                                             |
+| 30     | CLI 多轮对话修复：空回复不再写入历史（MoE 从第二轮起只回 `None` 的根因）；stdin 关闭 / EOF 时退出而不是死循环；每轮闭合 `[End thinking]`                                                                                                                                                                                                                                                                                                                    |
+| 29     | `--mask-history` 训练路径损坏定位（训练改用 `--no-mask-history`）+ loss/accuracy 归一化口径显式化                                                                                                                                                                                                                                                                                                                                    |
+| 28     | 长上下文训练可行性确认；loss 显示口径说明（累计均值）                                                                                                                                                                                                                                                                                                                                                                                  |
+| 27     | 数据集改为边解析边落盘（加载峰值内存 O(1)），进度条加 `tok/s`（Build 32 已移除）                                                                                                                                                                                                                                                                                                                                                            |
+| 26     | 修复训练梯度累加器从不清零（loss 线性攀升的关键正确性问题）                                                                                                                                                                                                                                                                                                                                                                               |
+| 25     | Qwen3.5（qwen35 混合线性注意力）QLoRA 训练支持                                                                                                                                                                                                                                                                                                                                                                              |
+| **24** | 所有控制台工具统一启动画面（ASCII logo + Build 号 + 项目链接）                                                                                                                                                                                                                                                                                                                                                                     |
+| 23     | 训练默认用满全部逻辑核，约 **1.3×** 提速，loss 逐位一致                                                                                                                                                                                                                                                                                                                                                                            |
+| 22     | 修复 `--resume` 后 ETA 持续上涨；新增 `--dataset-stride`，epoch 时间可再减半                                                                                                                                                                                                                                                                                                                                                    |
+| 21     | 修复 `--resume` 从第 1 步重训；从检查点所在数据点 / 微批继续                                                                                                                                                                                                                                                                                                                                                                        |
+| 20     | 长上下文训练 RAM 优化：`-c 32768` 在 8 GB 机器上稳定运行、无磁盘交换                                                                                                                                                                                                                                                                                                                                                                  |
+| 19     | Vulkan Q1_0 DP4A GEMV 移植 + 自动后端 / 模型选择                                                                                                                                                                                                                                                                                                                                                                         |
+| 12–16  | Vulkan 后端、机器感知设备策略、训练 acc 修复、统一横幅                                                                                                                                                                                                                                                                                                                                                                              |
+| 6–8    | `.gguf.lumina` 无损压缩容器（v1 → v2，94.28%）                                                                                                                                                                                                                                                                                                                                                                          |
 
 更完整的逐版本说明见 [HANDOFF.md](HANDOFF.md) 与 [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md)。
 
@@ -716,21 +716,21 @@ Lumina-Engine/
 
 ## 文档
 
-| 文档 | 内容 |
-|------|------|
-| [wiki/Home.md](wiki/Home.md) | 文档总览与一页速览 |
-| [wiki/Background.md](wiki/Background.md) | Bonsai / Q1_0 / GGUF 背景与瓶颈分析 |
-| [wiki/Optimizations.md](wiki/Optimizations.md) | 各优化的原理与实现（含 Q1LUT） |
-| [wiki/Building.md](wiki/Building.md) | 单变体 / 多变体 / 双工具链编译 |
-| [wiki/Delivery.md](wiki/Delivery.md) | 交付目录、组装流程与约定 |
-| [wiki/Benchmarks.md](wiki/Benchmarks.md) | 完整测试数据与方法 |
-| [wiki/Correctness.md](wiki/Correctness.md) | 数值等价性与后端测试 |
-| [wiki/Compatibility.md](wiki/Compatibility.md) | 14 个 CPU 变体与分发 |
-| [wiki/ModelCompression.md](wiki/ModelCompression.md) | 压缩模型 / 使用压缩模型（用户指南） |
-| [wiki/LosslessCompression.md](wiki/LosslessCompression.md) | 无损容器格式与原理 |
-| [wiki/Training.md](wiki/Training.md) | QLoRA 训练引擎参数与实现 |
-| [wiki/Changes.md](wiki/Changes.md) | 逐文件代码更改 |
-| [wiki/Troubleshooting.md](wiki/Troubleshooting.md) | 常见问题与排障 |
+| 文档                                                         | 内容                           |
+| ---------------------------------------------------------- | ---------------------------- |
+| [wiki/Home.md](wiki/Home.md)                               | 文档总览与一页速览                    |
+| [wiki/Background.md](wiki/Background.md)                   | Bonsai / Q1_0 / GGUF 背景与瓶颈分析 |
+| [wiki/Optimizations.md](wiki/Optimizations.md)             | 各优化的原理与实现（含 Q1LUT）           |
+| [wiki/Building.md](wiki/Building.md)                       | 单变体 / 多变体 / 双工具链编译           |
+| [wiki/Delivery.md](wiki/Delivery.md)                       | 交付目录、组装流程与约定                 |
+| [wiki/Benchmarks.md](wiki/Benchmarks.md)                   | 完整测试数据与方法                    |
+| [wiki/Correctness.md](wiki/Correctness.md)                 | 数值等价性与后端测试                   |
+| [wiki/Compatibility.md](wiki/Compatibility.md)             | 14 个 CPU 变体与分发               |
+| [wiki/ModelCompression.md](wiki/ModelCompression.md)       | 压缩模型 / 使用压缩模型（用户指南）          |
+| [wiki/LosslessCompression.md](wiki/LosslessCompression.md) | 无损容器格式与原理                    |
+| [wiki/Training.md](wiki/Training.md)                       | QLoRA 训练引擎参数与实现              |
+| [wiki/Changes.md](wiki/Changes.md)                         | 逐文件代码更改                      |
+| [wiki/Troubleshooting.md](wiki/Troubleshooting.md)         | 常见问题与排障                      |
 
 每个页面均提供英文版（`wiki/*.en.md`）。完整的英文项目说明见 [README.en.md](README.en.md)。
 

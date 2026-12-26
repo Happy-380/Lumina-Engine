@@ -101,6 +101,12 @@ llama_context::llama_context(
         throw std::runtime_error("n_seq_max must be <= " + std::to_string(LLAMA_MAX_SEQ));
     }
 
+    if (model.arch == LLM_ARCH_LUMINALITE1 && model.hola.enabled && std::getenv("LLAMA_HOLA_DISABLE") == nullptr) {
+        hola.reset(llama_hola_runtime_new(model.hola, (int) cparams.n_seq_max));
+        LLAMA_LOG_INFO("%s: HOLA runtime attached (W=%d C=%d, %d GDN layers, CPU exact-memory op, closed-form gamma)\n",
+                __func__, model.hola.window, model.hola.chunk, llama_hola_n_gdn_layers(hola.get()));
+    }
+
     cparams.n_rs_seq = params.n_rs_seq;
     if (cparams.n_rs_seq > 0 && !llm_arch_supports_rs_rollback(model.arch)) {
         LLAMA_LOG_DEBUG("%s: n_rs_seq=%u requested but model does not support recurrent partial rollback; clamping to 0\n",
@@ -2324,6 +2330,7 @@ uint32_t llama_context::graph_max_nodes(uint32_t n_tokens) const {
         model.arch == LLM_ARCH_BAILINGMOE3 ||
         model.arch == LLM_ARCH_QWEN35 ||
         model.arch == LLM_ARCH_QWEN35MOE ||
+        model.arch == LLM_ARCH_LUMINALITE1 ||
         model.arch == LLM_ARCH_QWEN4EXP ||
         model.arch == LLM_ARCH_DEEPSEEK4 ||
         (model.arch == LLM_ARCH_DFLASH && model.hparams.dsv4_hc_mult > 0) ||
@@ -2506,6 +2513,7 @@ llm_graph_params llama_context::graph_params(
         /*.n_outputs   =*/ n_outputs,
         /*.cb          =*/ graph_get_cb(),
         /*.res         =*/ res,
+        /*.hola        =*/ hola.get(),
     };
 }
 

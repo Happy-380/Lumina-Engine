@@ -322,6 +322,10 @@ static llama_model * llama_model_mapping(llm_arch arch, const llama_model_params
             return new llama_model_qwen3next(params);
         case LLM_ARCH_QWEN35:
             return new llama_model_qwen35(params);
+        case LLM_ARCH_LUMINALITE1:
+            // LuminaLite1 is the Qwen3.5-0.8B trunk plus the HOLA exact-memory
+            // side path. The graph activates HOLA only for this arch.
+            return new llama_model_qwen35(params);
         case LLM_ARCH_QWEN35MOE:
             return new llama_model_qwen35moe(params);
         case LLM_ARCH_QWEN4EXP:
@@ -597,7 +601,7 @@ struct ggml_backend_meta_split_state llama_meta_device_get_split_state(const str
     };
 
     auto get_split_segments = [&](int axis, uint32_t il) -> std::vector<std::pair<int64_t, uint32_t>> {
-        if (ud->model->arch == LLM_ARCH_QWEN3NEXT || ud->model->arch == LLM_ARCH_QWEN35 || ud->model->arch == LLM_ARCH_QWEN35MOE ||
+        if (ud->model->arch == LLM_ARCH_QWEN3NEXT || ud->model->arch == LLM_ARCH_QWEN35 || ud->model->arch == LLM_ARCH_QWEN35MOE || ud->model->arch == LLM_ARCH_LUMINALITE1 ||
                 ud->model->arch == LLM_ARCH_QWEN4EXP) {
             const int64_t head_k_dim = hparams.ssm_d_state;
             const int64_t head_v_dim = hparams.ssm_d_state;
@@ -736,7 +740,7 @@ struct ggml_backend_meta_split_state llama_meta_device_get_split_state(const str
             if (std::regex_match(tensor_name, pattern_q_weight) || std::regex_match(tensor_name, pattern_q_bias)) {
                 GGML_ASSERT(segments.size() == 1);
                 // some models have Q gate tensors, for those cases the granularity needs to be doubled:
-                if (ud->model->arch == LLM_ARCH_QWEN3NEXT || ud->model->arch == LLM_ARCH_QWEN35 || ud->model->arch == LLM_ARCH_QWEN35MOE ||
+                if (ud->model->arch == LLM_ARCH_QWEN3NEXT || ud->model->arch == LLM_ARCH_QWEN35 || ud->model->arch == LLM_ARCH_QWEN35MOE || ud->model->arch == LLM_ARCH_LUMINALITE1 ||
                         ud->model->arch == LLM_ARCH_QWEN4EXP) {
                     return {std::lcm(2*n_embd_q, blck_size_perf)};
                 }
@@ -1230,6 +1234,45 @@ static bool gguf_kv_bool(const gguf_context * ctx, const char * key, bool def) {
     return gguf_kv_i64(ctx, key, def ? 1 : 0) != 0;
 }
 
+static double gguf_kv_f64(const gguf_context * ctx, const char * key, double def) {
+    const int kid = gguf_find_key(ctx, key);
+    if (kid < 0) return def;
+    switch (gguf_get_kv_type(ctx, kid)) {
+        case GGUF_TYPE_FLOAT32: return gguf_get_val_f32(ctx, kid);
+        case GGUF_TYPE_FLOAT64: return gguf_get_val_f64(ctx, kid);
+        case GGUF_TYPE_INT32:   return gguf_get_val_i32(ctx, kid);
+        case GGUF_TYPE_INT64:   return (double) gguf_get_val_i64(ctx, kid);
+        default: return def;
+    }
+}
+
+static std::string gguf_kv_str(const gguf_context * ctx, const char * key, const char * def);
+
+// Parse lumina.hola.* (optional; defaults are the W=64 canonical starting point).
+static void llama_load_hola_config(const gguf_context * ctx, llama_hola_config & cfg, llm_arch arch) {
+    cfg = llama_hola_config();
+    cfg.enabled = (arch == LLM_ARCH_LUMINALITE1);
+    if (!cfg.enabled) return;
+    cfg.enabled   = gguf_kv_bool(ctx, "lumina.hola.enabled", true);
+    cfg.window    = (int) gguf_kv_i64(ctx, "lumina.hola.window", 64);
+    cfg.chunk     = (int) gguf_kv_i64(ctx, "lumina.hola.chunk", 256);
+    cfg.tau       = (float) gguf_kv_f64(ctx, "lumina.hola.tau", 1.0);
+    cfg.gate_init = (float) gguf_kv_f64(ctx, "lumina.hola.gate_init", -4.0);
+    cfg.inference_gate_logit = (float) gguf_kv_f64(ctx, "lumina.hola.inference_gate_logit", cfg.gate_init - 2.0);
+    cfg.eps       = (float) gguf_kv_f64(ctx, "lumina.hola.eps", 1e-6);
+    LLAMA_LOG_INFO("%s: LuminaLite1 identity: model_name=%s vendor=%s\n", __func__,
+            gguf_kv_str(ctx, "general.name", "(unset)").c_str(),
+            gguf_kv_str(ctx, "general.vendor", "(unset)").c_str());
+    if (cfg.window < 1 || cfg.window > 4096) cfg.window = 64;
+    if (cfg.chunk < 1 || cfg.chunk > 8192) cfg.chunk = 256;
+    if (cfg.chunk < cfg.window) cfg.chunk = cfg.window;
+    LLAMA_LOG_INFO("%s: HOLA exact-memory side path: enabled=%d W=%d C=%d tau=%.3f gate_init=%.3f inference_gate_logit=%.3f eps=%.1e (closed-form gamma, Q/K RMSNorm, beta*||e|| eviction)\n",
+            __func__, (int)cfg.enabled, cfg.window, cfg.chunk, cfg.tau, cfg.gate_init, cfg.inference_gate_logit, cfg.eps);
+    for (int il : llama_hola_layer_ids()) {
+        LLAMA_LOG_DEBUG("%s:   HOLA mount layer %d (GDN; full-attention layers untouched)\n", __func__, il);
+    }
+}
+
 static std::string gguf_kv_str(const gguf_context * ctx, const char * key, const char * def) {
     const int kid = gguf_find_key(ctx, key);
     if (kid < 0 || gguf_get_kv_type(ctx, kid) != GGUF_TYPE_STRING) {
@@ -1395,9 +1438,10 @@ void llama_model_base::load_hparams(llama_model_loader & ml) {
 
     // optional PrismML incoherence rotation (Ternary Bonsai and similar models)
     llama_load_prism_hadamard(ctx, prism);
+    llama_load_hola_config(ctx, hola, arch);
 
     if (prism.enabled &&
-            arch != LLM_ARCH_QWEN35 && arch != LLM_ARCH_QWEN35MOE) {
+            arch != LLM_ARCH_QWEN35 && arch != LLM_ARCH_QWEN35MOE && arch != LLM_ARCH_LUMINALITE1) {
         LLAMA_LOG_WARN("%s: prism.hadamard metadata is only applied by the qwen35/qwen35moe graphs - "
                 "arch %s will produce garbage\n", __func__, llm_arch_name(arch));
     }
@@ -2223,6 +2267,7 @@ void llama_model::print_info() const {
                 arch == LLM_ARCH_QWEN3NEXT ||
                 arch == LLM_ARCH_QWEN35 ||
                 arch == LLM_ARCH_QWEN35MOE ||
+                arch == LLM_ARCH_LUMINALITE1 ||
                 arch == LLM_ARCH_NEMOTRON_H ||
                 arch == LLM_ARCH_NEMOTRON_H_MOE) {
             LLAMA_LOG_INFO("%s: ssm_d_conv            = %u\n",     __func__, hparams.ssm_d_conv);
@@ -2695,7 +2740,7 @@ llama_memory_i * llama_model::create_memory(const llama_memory_params & params, 
                 // Dense MTP heads use a plain attention KV cache instead of the hybrid wrapper.
                 const bool mtp_on_hybrid_qwen =
                     params.ctx_type == LLAMA_CONTEXT_TYPE_MTP &&
-                    (arch == LLM_ARCH_QWEN3NEXT || arch == LLM_ARCH_QWEN35 || arch == LLM_ARCH_QWEN35MOE ||
+                    (arch == LLM_ARCH_QWEN3NEXT || arch == LLM_ARCH_QWEN35 || arch == LLM_ARCH_QWEN35MOE || arch == LLM_ARCH_LUMINALITE1 ||
                      arch == LLM_ARCH_BAILINGMOE3);
 
                 const bool mtp_on_hybrid_nemotron =
@@ -2730,7 +2775,7 @@ llama_memory_i * llama_model::create_memory(const llama_memory_params & params, 
                         filter_recr = [&](uint32_t il) {
                             return hparams.is_recr(il) && hparams.n_ff(il) == 0;
                         };
-                    } else if (arch == LLM_ARCH_QWEN3NEXT || arch == LLM_ARCH_QWEN35 || arch == LLM_ARCH_QWEN35MOE || arch == LLM_ARCH_QWEN4EXP || arch == LLM_ARCH_MINIMAX_01) {
+                    } else if (arch == LLM_ARCH_QWEN3NEXT || arch == LLM_ARCH_QWEN35 || arch == LLM_ARCH_QWEN35MOE || arch == LLM_ARCH_LUMINALITE1 || arch == LLM_ARCH_QWEN4EXP || arch == LLM_ARCH_MINIMAX_01) {
                         filter_attn = [&](uint32_t il) {
                             return il < hparams.n_layer() && !hparams.is_recr(il);
                         };
@@ -3221,6 +3266,7 @@ llama_rope_type llama_model_rope_type(const llama_model * model) {
         case LLM_ARCH_QWEN3VLMOE:
         case LLM_ARCH_QWEN35:
         case LLM_ARCH_QWEN35MOE:
+        case LLM_ARCH_LUMINALITE1:
         case LLM_ARCH_QWEN4EXP:
         case LLM_ARCH_QWEN3TTS:
             return LLAMA_ROPE_TYPE_IMROPE;
